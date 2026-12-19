@@ -4,6 +4,7 @@ import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
 import TripCard from "../../components/cards/TripCard.jsx";
 import DeliveredCard from "../../components/cards/DeliveredCard.jsx";
+import { ReceiptDialog } from "../../components/cards/ReceiptCard.jsx";
 import SuggestionRow from "../../components/cards/SuggestionRow.jsx";
 import { boardService, claimService, meService } from "../../services/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -39,6 +40,7 @@ export default function VolunteerHome() {
     const [focus, setFocus] = useState(null);
     const [claiming, setClaiming] = useState(null);
     const [delivered, setDelivered] = useState(null);
+    const [receipt, setReceipt] = useState(null);
 
     const claims = useLive((signal) => claimService.mine({ signal }), {
         onlinePollMs: 15000,
@@ -151,7 +153,14 @@ export default function VolunteerHome() {
     return (
         <AppShell>
             <PageHeader eyebrow={t("common.volunteer")} title={t("volunteer.title")} description={t("volunteer.help")} />
-            {delivered && <DeliveredCard {...delivered} onDone={() => setDelivered(null)} />}
+            {delivered && (
+                <DeliveredCard
+                    items={delivered.items}
+                    place={delivered.place}
+                    onDone={() => setDelivered(null)}
+                    onReceipt={() => setReceipt(delivered.claim)}
+                />
+            )}
             {active.length > 0 && (
                 <section className="mb-8">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
@@ -287,11 +296,17 @@ export default function VolunteerHome() {
                                     {t("volunteer.destination", { qty: c.qty, place: placeName(places, c.shelterId) })}
                                 </span>
                                 <span className="text-muted">{t(DONE_TEXT[c.status])}</span>
+                                {c.status === "DELIVERED" && (
+                                    <button type="button" className="font-bold text-night underline" onClick={() => setReceipt(c)}>
+                                        {t("receipt.open")}
+                                    </button>
+                                )}
                             </li>
                         ))}
                     </ul>
                 </section>
             )}
+            {receipt && <ReceiptDialog claim={receipt} item={itemFor(receipt)} places={places} onClose={() => setReceipt(null)} />}
         </AppShell>
     );
 }

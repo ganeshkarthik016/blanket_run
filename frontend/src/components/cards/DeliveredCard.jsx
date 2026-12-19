@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 
 // The one celebration in the app: shown for a few seconds after a handover is confirmed
-export default function DeliveredCard({ items, place, onDone }) {
+export default function DeliveredCard({ items, place, onDone, onReceipt }) {
     const { t } = useLanguage();
 
     const done = useRef(onDone);
@@ -24,6 +24,11 @@ export default function DeliveredCard({ items, place, onDone }) {
                 <p className="font-bold">{t("trip.doneWhat", { items, place })}</p>
                 <p className="text-sm text-white/85">{t("trip.doneThanks")}</p>
             </div>
+            {onReceipt && (
+                <button type="button" onClick={onReceipt} className="ml-auto shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-moss">
+                    {t("receipt.open")}
+                </button>
+            )}
         </div>
     );
 }

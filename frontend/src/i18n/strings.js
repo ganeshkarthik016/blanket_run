@@ -459,7 +459,17 @@ export const strings = {
         "race.onlyExpectedErrors": "Every loser got a clean 'stock ran out' answer, no crashes",
         "trip.doneTitle": "Delivered",
         "trip.doneThanks": "Thank you. Someone sleeps warmer tonight.",
-        "trip.doneWhat": "{items} to {place}"
+        "trip.doneWhat": "{items} to {place}",
+        "receipt.title": "Delivery verified",
+        "receipt.id": "Delivery ID",
+        "receipt.items": "Items",
+        "receipt.from": "From",
+        "receipt.to": "To",
+        "receipt.time": "Time on the road",
+        "receipt.minutes": "{n} min",
+        "receipt.verified": "Picked up with the collection point's code and handed over with the shelter's code",
+        "receipt.open": "Receipt",
+        "receipt.done": "Done"
     },
     "hi": {
         "common.volunteer": "वॉलंटियर",
@@ -921,6 +931,16 @@ export const strings = {
         "race.onlyExpectedErrors": "हर असफल बुकिंग को साफ़ जवाब मिला कि स्टॉक खत्म है, कोई गड़बड़ी नहीं",
         "trip.doneTitle": "पहुँचा दिया",
         "trip.doneThanks": "धन्यवाद। आज रात किसी को ठंड से राहत मिलेगी।",
-        "trip.doneWhat": "{items}, {place} तक"
+        "trip.doneWhat": "{items}, {place} तक",
+        "receipt.title": "डिलीवरी की पुष्टि हुई",
+        "receipt.id": "डिलीवरी आईडी",
+        "receipt.items": "सामान",
+        "receipt.from": "कहाँ से",
+        "receipt.to": "कहाँ तक",
+        "receipt.time": "रास्ते में लगा समय",
+        "receipt.minutes": "{n} मिनट",
+        "receipt.verified": "संग्रह केंद्र के कोड से सामान लिया गया और रैन बसेरे के कोड से सौंपा गया",
+        "receipt.open": "रसीद",
+        "receipt.done": "ठीक है"
     }
 };

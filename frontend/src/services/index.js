@@ -9,7 +9,7 @@ export const meService = {
 
 // Public, no login
 export const statsService = {
-    get: () => api.get("/stats"),
+    get: () => api.get("/stats", { public: true }),
 };
 
 export const placeService = {

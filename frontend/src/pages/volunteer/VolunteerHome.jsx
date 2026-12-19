@@ -8,9 +8,8 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useLive } from "../../hooks/useLive.js";
 import { usePlaces, placeName } from "../../hooks/usePlaces.js";
-import { useMyLocation } from "../../hooks/useMyLocation.js";
+import { hasActiveDelivery, useMyLocation } from "../../hooks/useMyLocation.js";
 import { itemLabel, errorText } from "../../utils/format.js";
-import conf from "../../conf/conf.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
 const ACTIVE = ["CLAIMED", "PICKED_UP", "RETURNING"];
@@ -30,9 +29,16 @@ export default function VolunteerHome() {
     const toast = useToast();
     const places = usePlaces();
     const saved = user?.lastLat ? { lat: user.lastLat, lng: user.lastLng } : null;
-    const { position, status } = useMyLocation(saved, !conf.useMocks);
     const [selected, setSelected] = useState(0);
     const [claiming, setClaiming] = useState(null);
+
+    const claims = useLive((signal) => claimService.mine({ signal }), {
+        onlinePollMs: 15000,
+        deps: [user?.userId],
+    });
+    const myClaims = claims.data || [];
+    const trackingActive = hasActiveDelivery(myClaims);
+    const { position, status, retry: retryLocation } = useMyLocation(saved, trackingActive, user?.userId);
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
@@ -40,7 +46,6 @@ export default function VolunteerHome() {
     const board = useLive(() => boardService.get({ ...(position || {}), ...(maxKm && { maxKm }) }), {
         deps: [near?.lat, near?.lng, maxKm],
     });
-    const claims = useLive(() => claimService.mine());
 
     const suggestions = board.data?.suggestions || [];
     const tooFar = board.data?.tooFar || 0;
@@ -57,7 +62,6 @@ export default function VolunteerHome() {
     const widerReach = REACH.find(([km]) => km === null || (maxKm && km > maxKm))?.[0];
     const bundlesById = Object.fromEntries((board.data?.bundles || []).map((b) => [b.bundleId, b]));
     const needsById = Object.fromEntries((board.data?.needs || []).map((n) => [n.needId, n]));
-    const myClaims = claims.data || [];
     const active = myClaims.filter((c) => ACTIVE.includes(c.status));
     const done = myClaims.filter((c) => !ACTIVE.includes(c.status)).slice(0, 5);
 
@@ -114,6 +118,11 @@ export default function VolunteerHome() {
                     <h2 className="font-display text-xl font-bold text-night">Available nearby</h2>
                     <p className="text-sm text-muted">
                         {status === "on" ? "Using your live location" : position ? "Using your last saved location" : "Turn on location to sort by distance"}
+                        {trackingActive && ["denied", "unavailable"].includes(status) && (
+                            <button type="button" className="ml-2 font-bold underline" onClick={retryLocation}>
+                                Retry location
+                            </button>
+                        )}
                     </p>
                 </div>
 

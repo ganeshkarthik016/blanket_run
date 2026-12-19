@@ -73,7 +73,10 @@ test("Cognito groups control access, including when the body is invalid", async 
 test("Cedar checks the trip assignment and role before reading the volunteer location", async t => {
     const trip = { claimId: "c", volunteerId: "v", shelterId: "s", providerId: "p", needId: "n", status: "PICKED_UP" };
     const db = t.mock.method(ddb, "send", async ({ input }) => {
-        if (input.Key.claimId === "c") return { Item: trip };
+        if (input.Key.claimId === "c") {
+            assert.equal(input.ConsistentRead, true);
+            return { Item: trip };
+        }
         if (input.Key.userId === "v") return { Item: { lastLat: 23, lastLng: 80, lastSeenAt: new Date().toISOString() } };
         if (input.Key.needId === "n") return { Item: { lat: 23.1, lng: 80 } };
         throw new Error("Unexpected read");

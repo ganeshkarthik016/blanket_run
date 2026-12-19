@@ -58,6 +58,7 @@ provider:
             - dynamodb:BatchGetItem
             - dynamodb:BatchWriteItem
             - dynamodb:ConditionCheckItem
+            - dynamodb:TransactWriteItems
           Resource:
             - arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/${self:custom.tablePrefix}-*
             - arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/${self:custom.tablePrefix}-*/index/*

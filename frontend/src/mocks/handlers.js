@@ -116,6 +116,10 @@ const routes = [
         "/me/location",
         ({ me, body }) => {
             const user = find(db.users, "userId", me.userId);
+            if (me.role !== "volunteer") throw new MockError(403, "Only volunteer can do this", "FORBIDDEN");
+            if (!db.claims.some((claim) => claim.volunteerId === me.userId && claim.status === "PICKED_UP")) {
+                throw new MockError(409, "Location updates require an active picked-up delivery", "LOCATION_NOT_ACTIVE");
+            }
             Object.assign(user, { lastLat: body.lat, lastLng: body.lng, lastSeenAt: nowIso() });
             return { lat: user.lastLat, lng: user.lastLng, at: user.lastSeenAt };
         },

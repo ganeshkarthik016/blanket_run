@@ -18,6 +18,7 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
     const [busy, setBusy] = useState("");
     const [counted, setCounted] = useState(claim.qty);
     const [code, setCode] = useState("");
+    const [pickupCode, setPickupCode] = useState("");
     const countdown = useCountdown(claim.status === "CLAIMED" ? claim.claimExpiresAt : null);
 
     const from = placeName(places, claim.providerId);
@@ -49,6 +50,8 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
     };
 
     const change = claim.pendingChange;
+    const onTheWay = claim.status === "PICKED_UP" || claim.status === "RETURNING";
+    const dueTime = claim.deliverBy ? new Date(claim.deliverBy).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
     const target = change?.suggestedNeedId && needsById[change.suggestedNeedId];
 
     return (
@@ -77,19 +80,41 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
                 >
-                    Navigate
+                    {t("trip.navigate")}
                 </a>
             )}
 
+            {onTheWay && claim.overdue && (
+                <p role="status" className="mt-3 rounded-lg bg-madder/10 p-3 text-sm font-bold text-madder">
+                    {t(claim.status === "RETURNING" ? "trip.overdueReturn" : "trip.overdue")}
+                </p>
+            )}
+            {claim.status === "PICKED_UP" && !claim.overdue && dueTime && (
+                <p className="mt-2 text-sm text-muted">{t("trip.due", { time: dueTime })}</p>
+            )}
+
             {claim.status === "CLAIMED" && (
-                <div className="mt-4">
-                    <p className="mb-1 text-sm text-muted">{t("trip.actual")}</p>
+                <div className="mt-4 space-y-3">
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-muted">{t("trip.pickupCode")}</span>
+                        <input
+                            value={pickupCode}
+                            onChange={(e) => setPickupCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            placeholder={t("trip.digits")}
+                            className={`${inputClass} w-32 text-center text-lg font-bold tracking-[0.3em]`}
+                            aria-label={t("trip.pickupCode")}
+                        />
+                    </label>
+                    <p className="text-sm text-muted">{t("trip.actual")}</p>
                     <div className="flex flex-wrap items-center gap-2">
                         <Stepper value={counted} onChange={setCounted} min={1} max={claim.qty} label={t("trip.collected")} />
                         <Button
                             tone="warm"
                             busy={busy === "pickup"}
-                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted), t("trip.picked", { items: itemLabel(item, counted, t) }))}
+                            disabled={pickupCode.length !== 4}
+                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted, pickupCode), t("trip.picked", { items: itemLabel(item, counted, t) }))}
                         >
                             {t("trip.confirm", { qty: counted })}
                         </Button>

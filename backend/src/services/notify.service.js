@@ -235,8 +235,30 @@ const notifyReturnComing = async (claim) => {
     await notifyClaimUpdated(claim);
 };
 
+// An overdue trip was reported as never arriving. Tell the volunteer and the other side.
+const notifyNotDelivered = async (claim, reporterRole, toShelter = true) => {
+    await sendNotification(claim.volunteerId, {
+        type: NOTIFICATION_TYPES.NOT_DELIVERED,
+        title: "Trip marked not delivered",
+        message: `Your ${claim.qty} items were reported as not delivered`,
+        claimId: claim.claimId,
+        email: true,
+    });
+    // A lost return only concerns the collection point that reported it
+    const other = reporterRole === "shelter" ? claim.providerId : toShelter ? claim.shelterId : null;
+    if (other) await sendNotification(other, {
+        type: NOTIFICATION_TYPES.NOT_DELIVERED,
+        title: "Trip marked not delivered",
+        message: `${claim.qty} items never arrived and were written off`,
+        claimId: claim.claimId,
+    });
+    await notifyClaimUpdated(claim);
+    await notifyBoardChanged({ claimId: claim.claimId });
+};
+
 export {
     sendNotification,
+    notifyNotDelivered,
     pingNearbyVolunteers,
     notifyNewStock,
     notifyNewNeed,

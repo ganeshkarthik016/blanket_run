@@ -48,7 +48,7 @@ const getNeedClaims = asyncHandler(async (req, res) => {
 
     const claims = await Claim.find({ needId }, { sort: "desc" });
 
-    return res.status(200).json(new apiResponse(200, claims, "Claims fetched"));
+    return res.status(200).json(new apiResponse(200, claims.map((claim) => claim.view("shelter")), "Claims fetched"));
 });
 
 const resetNeedCode = asyncHandler(async (req, res) => {

@@ -47,6 +47,8 @@ const messages = [
     [/^Drop (\d+) there\. Reroute or return the other (\d+)$/, "bell.drop"],
     [/^(\d+) items rerouted to you$/, "bell.rerouted"],
     [/^A volunteer is bringing (\d+) items back to you$/, "bell.return"],
+    [/^Your (\d+) items were reported as not delivered$/, "bell.lostYours"],
+    [/^(\d+) items never arrived and were written off$/, "bell.lost"],
 ];
 
 function notificationText(text, t = english) {

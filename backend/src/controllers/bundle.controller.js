@@ -52,7 +52,8 @@ const getBundleClaims = asyncHandler(async (req, res) => {
 
     const claims = await Claim.find({ bundleId }, { sort: "desc" });
 
-    return res.status(200).json(new apiResponse(200, claims, "Claims fetched"));
+    // The collection point sees each trip's pickup code to read to the volunteer
+    return res.status(200).json(new apiResponse(200, claims.map((claim) => claim.view("provider")), "Claims fetched"));
 });
 
 export { getMyBundles, addBundle, adjustBundle, getBundleHistory, getBundleClaims };

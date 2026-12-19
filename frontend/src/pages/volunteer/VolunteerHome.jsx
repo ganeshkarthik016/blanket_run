@@ -24,7 +24,7 @@ const REACH = [
     [null, "volunteer.any"],
 ];
 
-const DONE_TEXT = { DELIVERED: "status.delivered", CANCELLED: "status.cancelled", EXPIRED: "status.expired", RETURNED: "status.returned" };
+const DONE_TEXT = { DELIVERED: "status.delivered", CANCELLED: "status.cancelled", EXPIRED: "status.expired", RETURNED: "status.returned", NOT_DELIVERED: "status.notDelivered" };
 
 export default function VolunteerHome() {
     const { t } = useLanguage();

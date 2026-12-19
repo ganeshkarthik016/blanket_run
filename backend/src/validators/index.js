@@ -52,7 +52,8 @@ const schemas = {
 
     createClaim: z.object({ bundleId: id, needId: id, qty }).strict(),
 
-    pickup: z.object({ counted: z.number().int().min(0) }).strict(),
+    // code: the collection point's 4-digit pickup code (trips claimed before codes existed may leave it out)
+    pickup: z.object({ counted: z.number().int().min(0), code: z.string().regex(/^\d{4}$/, "Code is 4 digits").optional() }).strict(),
 
     deliver: z.object({ code: z.string().regex(/^\d{4}$/, "Code is 4 digits") }).strict(),
 

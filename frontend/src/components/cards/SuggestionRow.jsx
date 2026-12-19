@@ -59,7 +59,7 @@ export default function SuggestionRow({ suggestion, places, selected, onSelect, 
                         rel="noopener noreferrer"
                         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
                     >
-                        Navigate
+                        {t("trip.navigate")}
                     </a>
                 )}
                 <Button tone="warm" busy={busy} disabled={maxQty < 1} className="min-w-32 flex-1 sm:flex-none" onClick={() => onClaim(suggestion, amount)}>

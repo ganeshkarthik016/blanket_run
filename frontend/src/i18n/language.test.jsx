@@ -73,6 +73,7 @@ it("preserves the distance filter, pickup quantity and handoff code across langu
     await text("आप कितनी दूर जा सकते हैं?");
     await text("कितनी भी दूर");
     await text("5 km");
+    fireEvent.change(await screen.findByLabelText("संग्रह केंद्र से मिला पिकअप कोड"), { target: { value: "1234" } });
     await click("मैंने 8 ले लिए");
     const input = await screen.findByLabelText("सामान देने का कोड", {}, { timeout: 4000 });
     fireEvent.change(input, { target: { value: "0482" } });

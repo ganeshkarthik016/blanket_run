@@ -5,6 +5,9 @@ import { apiResponse } from "../utils/apiResponse.js";
 import * as stock from "../services/stock.service.js";
 import { trackTrip } from "../services/location.service.js";
 
+// Volunteers never see the pickup code (the collection point reads it to them)
+const forVolunteer = (claim) => (claim?.view ? claim.view("volunteer") : claim);
+
 const getMyClaims = asyncHandler(async (req, res) => {
     const claims = await Claim.find({ volunteerId: req.user.userId }, { sort: "desc" });
 
@@ -13,7 +16,7 @@ const getMyClaims = asyncHandler(async (req, res) => {
     const bundles = await Promise.all(bundleIds.map((bundleId) => Bundle.findById(bundleId)));
     const items = Object.fromEntries(bundles.filter(Boolean).map((b) => [b.bundleId, { itemType: b.itemType, category: b.category }]));
 
-    const result = claims.map((claim) => ({ ...claim.toObject(), ...items[claim.bundleId] }));
+    const result = claims.map((claim) => ({ ...forVolunteer(claim), ...items[claim.bundleId] }));
 
     return res.status(200).json(new apiResponse(200, result, "Claims fetched"));
 });
@@ -23,39 +26,52 @@ const createClaim = asyncHandler(async (req, res) => {
 
     const claim = await stock.claim(req.user.userId, bundleId, needId, qty);
 
-    return res.status(201).json(new apiResponse(201, claim, "Claimed"));
+    return res.status(201).json(new apiResponse(201, forVolunteer(claim), "Claimed"));
 });
 
 const cancelClaim = asyncHandler(async (req, res) => {
     const claim = await stock.cancelClaim(req.user.userId, req.params.claimId);
 
-    return res.status(200).json(new apiResponse(200, claim, "Claim cancelled"));
+    return res.status(200).json(new apiResponse(200, forVolunteer(claim), "Claim cancelled"));
 });
 
 const pickupClaim = asyncHandler(async (req, res) => {
-    const claim = await stock.pickup(req.user.userId, req.params.claimId, req.body.counted);
+    const claim = await stock.pickup(req.user.userId, req.params.claimId, req.body.counted, req.body.code);
 
-    return res.status(200).json(new apiResponse(200, claim, "Picked up"));
+    return res.status(200).json(new apiResponse(200, forVolunteer(claim), "Picked up"));
 });
 
 const deliverClaim = asyncHandler(async (req, res) => {
     const claim = await stock.deliver(req.user.userId, req.params.claimId, req.body.code);
 
-    return res.status(200).json(new apiResponse(200, claim, "Delivered"));
+    return res.status(200).json(new apiResponse(200, forVolunteer(claim), "Delivered"));
 });
 
 const resolveClaimChange = asyncHandler(async (req, res) => {
     const { choice, targetNeedId } = req.body;
 
     const result = await stock.resolveChange(req.user.userId, req.params.claimId, choice, targetNeedId);
+    const shown = result?.claim ? { claim: forVolunteer(result.claim), child: forVolunteer(result.child) } : result;
 
-    return res.status(200).json(new apiResponse(200, result, "Change resolved"));
+    return res.status(200).json(new apiResponse(200, shown, "Change resolved"));
 });
 
 const confirmReturn = asyncHandler(async (req, res) => {
     const claim = await stock.confirmReturn(req.user.userId, req.params.claimId);
 
-    return res.status(200).json(new apiResponse(200, claim, "Return confirmed"));
+    return res.status(200).json(new apiResponse(200, claim?.view ? claim.view("provider") : claim, "Return confirmed"));
+});
+
+const resetPickupCode = asyncHandler(async (req, res) => {
+    const result = await stock.resetPickupCode(req.user.userId, req.params.claimId);
+
+    return res.status(200).json(new apiResponse(200, result, "Pickup code replaced"));
+});
+
+const reportNotDelivered = asyncHandler(async (req, res) => {
+    const claim = await stock.reportNotDelivered(req.user.userId, req.user.role, req.params.claimId);
+
+    return res.status(200).json(new apiResponse(200, claim?.view ? claim.view(req.user.role) : claim, "Reported as not delivered"));
 });
 
 const trackClaim = asyncHandler(async (req, res) => {
@@ -72,5 +88,7 @@ export {
     deliverClaim,
     resolveClaimChange,
     confirmReturn,
+    resetPickupCode,
+    reportNotDelivered,
     trackClaim,
 };

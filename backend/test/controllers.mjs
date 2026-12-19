@@ -18,7 +18,7 @@ function stub(path, names) {
     }
     mock.module(path, { namedExports });
 }
-stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed resetHandoff");
+stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed resetHandoff resetPickupCode reportNotDelivered");
 stub("../src/services/location.service.js", "saveLocation trackTrip");
 stub("../src/services/board.service.js", "buildBoard checkIntegrity");
 
@@ -63,7 +63,10 @@ for (const [method, path, role, body, expected, status] of [
     ["DELETE", "/needs/n", s, undefined, ["changeNeed", "u", "n", { qty: 0, cancel: true }]],
     ["POST", "/claims", v, claim, ["claim", "u", "b", "n", 5], 201],
     ["POST", "/claims/c/cancel", v, {}, ["cancelClaim", "u", "c"]],
-    ["POST", "/claims/c/pickup", v, { counted: 4 }, ["pickup", "u", "c", 4]],
+    ["POST", "/claims/c/pickup", v, { counted: 4, code: "0042" }, ["pickup", "u", "c", 4, "0042"]],
+    ["POST", "/claims/c/reset-pickup-code", p, {}, ["resetPickupCode", "u", "c"]],
+    ["POST", "/claims/c/not-delivered", s, {}, ["reportNotDelivered", "u", "shelter", "c"]],
+    ["POST", "/claims/c/not-delivered", p, {}, ["reportNotDelivered", "u", "provider", "c"]],
     ["POST", "/claims/c/deliver", v, { code: "0123" }, ["deliver", "u", "c", "0123"]],
     ["POST", "/claims/c/resolve", v, { choice: "reroute", targetNeedId: "z" }, ["resolveChange", "u", "c", "reroute", "z"]],
     ["POST", "/claims/c/resolve", v, { choice: "return" }, ["resolveChange", "u", "c", "return", undefined]],
@@ -125,6 +128,10 @@ test("Auth and validation failures stop before services", async () => {
     await request("GET", "/board", null, undefined, 401);
     await request("POST", "/claims", p, claim, 403);
     await request("POST", "/claims/c/confirm-return", v, {}, 403);
+    await request("POST", "/claims/c/reset-pickup-code", v, {}, 403);
+    await request("POST", "/claims/c/reset-pickup-code", s, {}, 403);
+    await request("POST", "/claims/c/not-delivered", v, {}, 403);
+    await request("POST", "/claims/c/pickup", v, { counted: 1, code: "12" }, 400);
     await request("POST", "/claims", v, { ...claim, qty: 0 }, 400);
     await request("POST", "/claims", v, { ...claim, volunteerId: "other" }, 400);
     await request("POST", "/claims/c/resolve", v, { choice: "reroute" }, 400);
@@ -163,4 +170,19 @@ test("Reject malformed JSON and ambiguous inputs before service calls", async ()
     assert.equal(res.status, 400);
     assert.equal((await res.json()).code, "BAD_REQUEST");
     assert.deepEqual(calls, []);
+});
+
+test("Only the collection point sees a trip's pickup code", async t => {
+    const trip = () => new Claim({ claimId: "c", bundleId: "b", needId: "n", volunteerId: "u", providerId: "u", shelterId: "u", qty: 2, pickupCode: "4321", pickupAttempts: 0 });
+    t.mock.method(Claim, "find", async () => [trip()]);
+    t.mock.method(Bundle, "findById", async () => ({ bundleId: "b", providerId: "u", itemType: "blanket", category: "adult" }));
+    t.mock.method(Need, "findById", async () => ({ needId: "n", shelterId: "u" }));
+    const [mine] = (await request("GET", "/claims/mine", v)).data;
+    assert.equal(mine.pickupCode, undefined);
+    assert.equal(mine.pickupAttempts, undefined);
+    const [atShelter] = (await request("GET", "/needs/n/claims", s)).data;
+    assert.equal(atShelter.pickupCode, undefined);
+    const [atProvider] = (await request("GET", "/bundles/b/claims", p)).data;
+    assert.equal(atProvider.pickupCode, "4321");
+    assert.equal(atProvider.pickupLocked, false);
 });

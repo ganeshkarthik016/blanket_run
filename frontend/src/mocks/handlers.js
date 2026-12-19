@@ -32,6 +32,20 @@ const toPublic = (need) => {
     return rest;
 };
 
+// Same rules as the backend: only the collection point sees a waiting trip's pickup code
+const DELIVERY_WINDOW_MS = 5 * 60_000;
+const claimView = (claim, role) => {
+    // eslint-disable-next-line no-unused-vars
+    const { pickupCode, pickupAttempts = 0, ...rest } = claim;
+    const overdue = ["PICKED_UP", "RETURNING"].includes(claim.status) && !!claim.deliverBy && claim.deliverBy <= Date.now();
+    const shown = { ...rest, overdue };
+    if (role === "provider" && claim.status === "CLAIMED" && pickupCode) {
+        shown.pickupLocked = pickupAttempts >= 5;
+        if (!shown.pickupLocked) shown.pickupCode = pickupCode;
+    }
+    return shown;
+};
+
 const syncNeed = (need) => {
     need.qtyOpen = Math.max(0, need.qtyNeeded - need.qtyCommitted - need.qtyDelivered);
     if (need.status !== "CANCELLED") {
@@ -193,7 +207,7 @@ const routes = [
         },
     ],
 
-    ["GET", "/bundles/:id/claims", ({ params }) => db.claims.filter((c) => c.bundleId === params.id).reverse()],
+    ["GET", "/bundles/:id/claims", ({ params }) => db.claims.filter((c) => c.bundleId === params.id).reverse().map((c) => claimView(c, "provider"))],
     ["GET", "/bundles/mine", ({ me }) => db.bundles.filter((b) => b.providerId === me.userId).reverse()],
     [
         "POST",
@@ -244,7 +258,7 @@ const routes = [
         }),
     ],
 
-    ["GET", "/needs/:id/claims", ({ params }) => db.claims.filter((c) => c.needId === params.id).reverse()],
+    ["GET", "/needs/:id/claims", ({ params }) => db.claims.filter((c) => c.needId === params.id).reverse().map((c) => claimView(c, "shelter"))],
     ["GET", "/needs/mine", ({ me }) => db.needs.filter((n) => n.shelterId === me.userId)
         .map(n => ({ ...n, codeLocked: n.codeAttempts >= 5 })).reverse()],
     ["POST", "/needs/:id/reset-code", ({ me, params }) => {
@@ -338,7 +352,7 @@ const routes = [
                 .reverse()
                 .map((c) => {
                     const bundle = db.bundles.find((b) => b.bundleId === c.bundleId);
-                    return { ...c, itemType: bundle?.itemType, category: bundle?.category };
+                    return { ...claimView(c, "volunteer"), itemType: bundle?.itemType, category: bundle?.category };
                 }),
     ],
     [
@@ -366,6 +380,8 @@ const routes = [
                 qty: body.qty,
                 status: "CLAIMED",
                 claimExpiresAt: Date.now() + 2 * 60_000,
+                pickupCode: String(1000 + Math.floor(Math.random() * 9000)),
+                pickupAttempts: 0,
                 createdAt: nowIso(),
                 updatedAt: nowIso(),
             };
@@ -379,7 +395,7 @@ const routes = [
             need.qtyCommitted += body.qty;
             syncNeed(need);
             volunteer.activeClaims += 1;
-            return claim;
+            return claimView(claim, "volunteer");
         },
     ],
     [
@@ -408,6 +424,13 @@ const routes = [
             const claim = find(db.claims, "claimId", params.id);
             mine(claim, me);
             needsStatus(claim, "CLAIMED");
+            if (!body.code) throw new MockError(400, "Enter the code from the collection point", "PICKUP_CODE_NEEDED");
+            if (claim.pickupAttempts >= 5) throw new MockError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+            if (body.code !== claim.pickupCode) {
+                claim.pickupAttempts += 1;
+                if (claim.pickupAttempts >= 5) throw new MockError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+                throw new MockError(409, "Wrong code", "WRONG_CODE", [{ attemptsLeft: 5 - claim.pickupAttempts }]);
+            }
             const bundle = find(db.bundles, "bundleId", claim.bundleId);
             const short = claim.qty - body.counted;
             move(bundle, "reserved", "inTransit", body.counted, {
@@ -425,12 +448,14 @@ const routes = [
                 need.qtyCommitted -= short;
                 syncNeed(need);
             }
-            return Object.assign(claim, {
+            Object.assign(claim, {
                 qty: body.counted,
                 status: "PICKED_UP",
                 pickedUpAt: nowIso(),
+                deliverBy: Date.now() + DELIVERY_WINDOW_MS,
                 updatedAt: nowIso(),
             });
+            return claimView(claim, "volunteer");
         },
     ],
     [
@@ -473,6 +498,7 @@ const routes = [
                 ...claim,
                 claimId: newId("clm"),
                 parentClaimId: claim.claimId,
+                deliverBy: Date.now() + DELIVERY_WINDOW_MS,
                 qty: surplus,
                 pendingChange: null,
                 createdAt: nowIso(),
@@ -509,6 +535,44 @@ const routes = [
             });
             find(db.users, "userId", claim.volunteerId).activeClaims -= 1;
             return Object.assign(claim, { status: "RETURNED", updatedAt: nowIso() });
+        },
+    ],
+    [
+        "POST",
+        "/claims/:id/reset-pickup-code",
+        ({ me, params }) => {
+            const claim = find(db.claims, "claimId", params.id);
+            if (claim.providerId !== me.userId) throw new MockError(403, "Not your claim", "FORBIDDEN");
+            needsStatus(claim, "CLAIMED");
+            if (claim.pickupAttempts < 5) throw new MockError(409, "Refresh the trip before resetting its code", "PICKUP_CODE_CHANGED");
+            claim.pickupCode = String((Number(claim.pickupCode) + 1) % 10000).padStart(4, "0");
+            claim.pickupAttempts = 0;
+            return { claimId: claim.claimId, pickupCode: claim.pickupCode };
+        },
+    ],
+    [
+        "POST",
+        "/claims/:id/not-delivered",
+        ({ me, params }) => {
+            const claim = find(db.claims, "claimId", params.id);
+            const owner = me.role === "shelter" ? claim.shelterId : claim.providerId;
+            if (owner !== me.userId) throw new MockError(403, "Not your trip", "FORBIDDEN");
+            const toShelter = claim.status === "PICKED_UP";
+            if (!toShelter && !(claim.status === "RETURNING" && me.role === "provider")) needsStatus(claim, "PICKED_UP");
+            if (!claimView(claim).overdue) throw new MockError(409, "This trip is not overdue yet", "NOT_OVERDUE");
+            move(find(db.bundles, "bundleId", claim.bundleId), "inTransit", "adjusted", claim.qty, {
+                claimId: claim.claimId,
+                actorId: me.userId,
+                reason: "not delivered",
+            });
+            if (toShelter) {
+                const need = find(db.needs, "needId", claim.needId);
+                need.qtyCommitted -= claim.qty;
+                syncNeed(need);
+            }
+            find(db.users, "userId", claim.volunteerId).activeClaims -= 1;
+            Object.assign(claim, { status: "NOT_DELIVERED", pendingChange: null, updatedAt: nowIso() });
+            return claimView(claim, me.role);
         },
     ],
     [

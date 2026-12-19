@@ -198,6 +198,8 @@ export const claims = [
         qty: 8,
         status: "CLAIMED",
         claimExpiresAt: now + 25 * 60_000,
+        pickupCode: "1234",
+        pickupAttempts: 0,
         createdAt: iso(5),
         updatedAt: iso(5),
     },
@@ -212,6 +214,7 @@ export const claims = [
         status: "PICKED_UP",
         claimExpiresAt: now - 10 * 60_000,
         pickedUpAt: iso(20),
+        deliverBy: now - 2 * 60_000, // overdue, so the shelter and collection point can report it
         pendingChange: null,
         createdAt: iso(40),
         updatedAt: iso(20),

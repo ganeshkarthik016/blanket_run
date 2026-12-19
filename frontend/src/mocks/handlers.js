@@ -154,7 +154,11 @@ const routes = [
                                   a.need.createdAt.localeCompare(b.need.createdAt) ||
                                   a.tripKm + (a.toDonorKm ?? 0) - (b.tripKm + (b.toDonorKm ?? 0)),
                           );
-            return { needs: open.map(toPublic), bundles: free, suggestions };
+            const maxKm = Number(query.maxKm) || 0;
+            const reach = maxKm
+                ? suggestions.filter((x) => x.tripKm <= maxKm && (x.toDonorKm === null || x.toDonorKm <= maxKm))
+                : suggestions;
+            return { needs: open.map(toPublic), bundles: free, suggestions: reach, tooFar: suggestions.length - reach.length };
         },
     ],
     [

@@ -15,7 +15,15 @@ const coordinate = (range) => z.string().trim().min(1).pipe(z.coerce.number().pi
 
 const schemas = {
     updateMe: z
-        .object({ name: z.string().trim().min(1).max(80), phone: z.string().max(20), lat, lng, homeLat: lat, homeLng: lng })
+        .object({
+            name: z.string().trim().min(1).max(80),
+            phone: z.string().max(20),
+            lat,
+            lng,
+            homeLat: lat,
+            homeLng: lng,
+            travelKm: z.number().positive().max(500).nullable(),
+        })
         .partial()
         .strict()
         .refine((body) => Object.keys(body).length > 0, "Nothing to update"),
@@ -23,7 +31,11 @@ const schemas = {
     location: z.object({ lat, lng }).strict(),
 
     boardQuery: z
-        .object({ lat: coordinate(lat).optional(), lng: coordinate(lng).optional() })
+        .object({
+            lat: coordinate(lat).optional(),
+            lng: coordinate(lng).optional(),
+            maxKm: coordinate(z.number().positive().max(500)).optional(),
+        })
         .refine(({ lat, lng }) => (lat === undefined) === (lng === undefined), "Send both lat and lng"),
 
     createBundle: z.object({ itemType, category, qty }).strict(),

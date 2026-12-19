@@ -40,21 +40,21 @@ export default function ReceiptCard({ claim, item, places, onDone }) {
     return (
         <article className="w-full rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line" aria-labelledby="delivery-receipt-title">
             <h2 id="delivery-receipt-title" className="font-display text-xl font-extrabold text-night">
-                Delivery verified <span aria-hidden="true">✓</span>
+                {t("receipt.title")} <span aria-hidden="true">✓</span>
             </h2>
             <dl className="mt-4 space-y-2 text-sm">
-                {id && <div className="flex flex-wrap gap-1"><dt className="font-bold">Delivery ID:</dt><dd>{id}</dd></div>}
-                {items && <div className="flex flex-wrap gap-1"><dt className="font-bold">Items:</dt><dd>{items}</dd></div>}
-                {from && <div className="flex flex-wrap gap-1"><dt className="font-bold">From:</dt><dd>{from}</dd></div>}
-                {to && <div className="flex flex-wrap gap-1"><dt className="font-bold">To:</dt><dd>{to}</dd></div>}
-                {duration !== null && <div className="flex flex-wrap gap-1"><dt className="font-bold">Time:</dt><dd>{duration} min</dd></div>}
+                {id && <div className="flex flex-wrap gap-1"><dt className="font-bold">{t("receipt.id")}:</dt><dd>{id}</dd></div>}
+                {items && <div className="flex flex-wrap gap-1"><dt className="font-bold">{t("receipt.items")}:</dt><dd>{items}</dd></div>}
+                {from && <div className="flex flex-wrap gap-1"><dt className="font-bold">{t("receipt.from")}:</dt><dd>{from}</dd></div>}
+                {to && <div className="flex flex-wrap gap-1"><dt className="font-bold">{t("receipt.to")}:</dt><dd>{to}</dd></div>}
+                {duration !== null && <div className="flex flex-wrap gap-1"><dt className="font-bold">{t("receipt.time")}:</dt><dd>{t("receipt.minutes", { n: duration })}</dd></div>}
             </dl>
             <p className="mt-4 rounded-xl bg-frost px-3 py-2 text-sm text-muted">
-                Verified with the shelter&apos;s handoff code
+                {t("receipt.verified")}
             </p>
             {onDone && (
                 <div className="mt-4 flex justify-end">
-                    <Button tone="quiet" onClick={onDone}>Done</Button>
+                    <Button tone="quiet" onClick={onDone}>{t("receipt.done")}</Button>
                 </div>
             )}
         </article>

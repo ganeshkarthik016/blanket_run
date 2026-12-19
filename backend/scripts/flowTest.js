@@ -9,6 +9,8 @@ const call = async (user, method, path, body) => {
   const r = await fetch(API + path, { method, headers: { "content-type": "application/json", "x-dev-user": user }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json(); return { status: r.status, ...j };
 };
+// The collection point reads the pickup code to the volunteer; the flow takes it from the database
+const pickupCode = async (claimId) => (await Claim.findById(claimId)).pickupCode;
 let fails = 0;
 const check = (label, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${label} ${extra}`); if (!ok) fails++; };
 const integrity = async (label) => { const r = await call("vol_1:volunteer", "GET", "/integrity"); check(`integrity after ${label}`, r.data.ok, JSON.stringify(r.data.totals)); };
@@ -53,7 +55,8 @@ await integrity("cancel/limit");
 
 // 3. pickup short count
 const w1 = winners[1], u1 = `${w1.volunteerId}:volunteer`;
-const pk = await call(u1, "POST", `/claims/${w1.claimId}/pickup`, { counted: 4 });
+check("pickup without code -> PICKUP_CODE_NEEDED", (await call(u1, "POST", `/claims/${w1.claimId}/pickup`, { counted: 4 })).code === "PICKUP_CODE_NEEDED");
+const pk = await call(u1, "POST", `/claims/${w1.claimId}/pickup`, { counted: 4, code: await pickupCode(w1.claimId) });
 check("pickup counted 4 of 5 -> PICKED_UP qty 4", pk.data?.status === "PICKED_UP" && pk.data.qty === 4);
 const b1p = await Bundle.findById(b1.bundleId);
 check("bundle inTransit 4, adjusted 1", b1p.inTransit === 4 && b1p.adjusted === 1);
@@ -61,7 +64,7 @@ await integrity("pickup short");
 
 // 4. wrong code, cut, reroute, deliver
 const w2 = winners[2], u2 = `${w2.volunteerId}:volunteer`;
-await call(u2, "POST", `/claims/${w2.claimId}/pickup`, { counted: 5 });
+await call(u2, "POST", `/claims/${w2.claimId}/pickup`, { counted: 5, code: await pickupCode(w2.claimId) });
 const wrong = await call(u2, "POST", `/claims/${w2.claimId}/deliver`, { code: "0000" === n1.handoffCode ? "1111" : "0000" });
 check("wrong code -> WRONG_CODE with attemptsLeft 4", wrong.code === "WRONG_CODE" && wrong.errors[0].attemptsLeft === 4);
 const before = await Need.findById(n1.needId);
@@ -89,7 +92,7 @@ await integrity("reroute + deliver");
 const w3 = (await Claim.find({ needId: n1.needId })).find(c => c.status === "CLAIMED" || c.status === "PICKED_UP");
 if (w3) {
   const u3 = `${w3.volunteerId}:volunteer`;
-  if (w3.status === "CLAIMED") await call(u3, "POST", `/claims/${w3.claimId}/pickup`, { counted: w3.qty });
+  if (w3.status === "CLAIMED") await call(u3, "POST", `/claims/${w3.claimId}/pickup`, { counted: w3.qty, code: await pickupCode(w3.claimId) });
 }
 const cn = await call("shel_1:shelter", "DELETE", `/needs/${n1.needId}`);
 check("shelter cancels need -> CANCELLED", cn.data?.status === "CANCELLED");
@@ -114,7 +117,7 @@ check("expire before time is skipped", (await expireClaim(fresh.data.claimId).ca
 await Claim.findByIdAndUpdate(fresh.data.claimId, { claimExpiresAt: Date.now() - 1000 });
 const ex = await expireClaim(fresh.data.claimId);
 check("expire after time -> EXPIRED", ex.status === "EXPIRED");
-check("pickup after expiry -> CLAIM_NOT_ACTIVE", (await call("vol_3:volunteer", "POST", `/claims/${fresh.data.claimId}/pickup`, { counted: 1 })).code === "CLAIM_NOT_ACTIVE");
+check("pickup after expiry -> CLAIM_NOT_ACTIVE", (await call("vol_3:volunteer", "POST", `/claims/${fresh.data.claimId}/pickup`, { counted: 1, code: await pickupCode(fresh.data.claimId) })).code === "CLAIM_NOT_ACTIVE");
 await integrity("expiry");
 
 // 7. adjust
@@ -122,6 +125,21 @@ const adj = await call("prov_1:provider", "POST", `/bundles/${b1.bundleId}/adjus
 check("adjust 1", adj.status === 200, adj.code || "");
 check("adjust too many -> STOCK_SHORT", (await call("prov_1:provider", "POST", `/bundles/${b1.bundleId}/adjust`, { qty: 999, reason: "test" })).code === "STOCK_SHORT");
 await integrity("adjust");
+// 8. a trip that never arrives: overdue, reported by the shelter, written off, need reopens
+const lostClaim = await call("vol_4:volunteer", "POST", "/claims", { bundleId: b1.bundleId, needId: n2.needId, qty: 2 });
+check("claim for lost trip", lostClaim.status === 201, lostClaim.code || "");
+const lostId = lostClaim.data.claimId;
+await call("vol_4:volunteer", "POST", `/claims/${lostId}/pickup`, { counted: 2, code: await pickupCode(lostId) });
+check("report before deadline -> NOT_OVERDUE", (await call("shel_2:shelter", "POST", `/claims/${lostId}/not-delivered`)).code === "NOT_OVERDUE");
+await Claim.findByIdAndUpdate(lostId, { deliverBy: Date.now() - 1000 });
+const n2before = await Need.findById(n2.needId);
+const lost = await call("shel_2:shelter", "POST", `/claims/${lostId}/not-delivered`);
+check("shelter reports overdue trip -> NOT_DELIVERED", lost.data?.status === "NOT_DELIVERED", lost.code || "");
+const n2after = await Need.findById(n2.needId);
+check("need gets the 2 back as room", n2after.qtyCommitted === n2before.qtyCommitted - 2 && n2after.qtyOpen === n2before.qtyOpen + 2);
+check("volunteer freed", (await User.findById("vol_4")).activeClaims === 0);
+await integrity("lost trip");
+
 const hist = await call("prov_1:provider", "GET", `/bundles/${b1.bundleId}/history`);
 check("history has rows", hist.data.movements.length > 10, hist.data.movements.length);
 await ledgerMatches();

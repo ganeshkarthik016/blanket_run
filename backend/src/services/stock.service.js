@@ -21,6 +21,7 @@ import {
     notifyRerouted,
     notifyReturnComing,
     notifyBoardChanged,
+    notifyNotDelivered,
 } from "./notify.service.js";
 
 // Every change to stock or need quantities lives here, each one a single TransactWriteItems
@@ -137,6 +138,8 @@ const claim = async (volunteerId, bundleId, needId, qty) => {
         shelterId: need.shelterId,
         qty,
         claimExpiresAt: Date.now() + LIMITS.CLAIM_WINDOW_MS,
+        pickupCode: handoffCode(),
+        pickupAttempts: 0,
     });
 
     const movement = new StockMovement({
@@ -515,22 +518,74 @@ const expireClaim = async (claimId) => {
     return updated;
 };
 
+// Refresh the collection point's page without putting the code in any event.
+const refreshPickup = async (providerId, claimId) => {
+    try {
+        await pushToUser(providerId, { type: "claim.updated", claimId });
+    } catch (error) {
+        console.error("Pickup refresh failed", error.name);
+    }
+};
+
+// Same rules as the shelter's handoff code: a wrong code counts one try in a conditional write,
+// and the last try locks it until the collection point replaces it.
+const checkPickupCode = async (claimDoc, code) => {
+    if (!claimDoc.pickupCode) return; // trips claimed before pickup codes existed
+    if (!code) throw new apiError(400, "Enter the code from the collection point", "PICKUP_CODE_NEEDED");
+    if ((claimDoc.pickupAttempts || 0) >= LIMITS.PICKUP_ATTEMPTS) {
+        throw new apiError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+    }
+    if (code === claimDoc.pickupCode) return;
+
+    let attemptsLeft;
+    try {
+        const { Attributes } = await ddb.send(new UpdateCommand({
+            TableName: Claim.tableName,
+            Key: { claimId: claimDoc.claimId },
+            UpdateExpression: "SET pickupAttempts = if_not_exists(pickupAttempts, :zero) + :one, updatedAt = :now",
+            ConditionExpression: "#st = :claimed AND pickupCode = :code AND (attribute_not_exists(pickupAttempts) OR pickupAttempts < :max)",
+            ExpressionAttributeNames: { "#st": "status" },
+            ExpressionAttributeValues: {
+                ":zero": 0, ":one": 1, ":now": nowIso(), ":claimed": CLAIM_STATUS.CLAIMED,
+                ":code": claimDoc.pickupCode, ":max": LIMITS.PICKUP_ATTEMPTS,
+            },
+            ReturnValues: "UPDATED_NEW",
+        }));
+        attemptsLeft = LIMITS.PICKUP_ATTEMPTS - Attributes.pickupAttempts;
+    } catch (error) {
+        if (error.name !== "ConditionalCheckFailedException") throw error;
+        const fresh = await Claim.findById(claimDoc.claimId);
+        if (fresh?.status !== CLAIM_STATUS.CLAIMED) throw notActive(fresh);
+        throw new apiError(409, "Check the current code with the collection point", "PICKUP_CODE_CHANGED");
+    }
+    if (!attemptsLeft) {
+        await refreshPickup(claimDoc.providerId, claimDoc.claimId);
+        throw new apiError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+    }
+    throw new apiError(409, `Wrong code, ${attemptsLeft} tries left`, "WRONG_CODE", [{ attemptsLeft }]);
+};
+
 // CLAIMED -> PICKED_UP: reserved -> inTransit. If the shelf had fewer, the rest goes to adjusted.
-const pickup = async (volunteerId, claimId, counted) => {
+// The volunteer must enter the collection point's pickup code.
+const pickup = async (volunteerId, claimId, counted, code) => {
     const claimDoc = await getOwnClaim(claimId, volunteerId);
     if (claimDoc.status !== CLAIM_STATUS.CLAIMED) throw notActive(claimDoc);
     if (claimDoc.claimExpiresAt <= Date.now()) throw new apiError(409, "Pickup window expired", "CLAIM_NOT_ACTIVE");
     if (counted < 1) throw new apiError(400, "Nothing picked up? Cancel the claim instead", "BAD_REQUEST");
     if (counted > claimDoc.qty) throw new apiError(400, `You claimed ${claimDoc.qty}, not ${counted}`, "BAD_REQUEST");
+    await checkPickupCode(claimDoc, code);
 
     const short = claimDoc.qty - counted;
+    const codeChecks = claimDoc.pickupCode
+        ? { conditions: ["pickupCode = :pc", "pickupAttempts < :pmax"], values: { ":pc": code, ":pmax": LIMITS.PICKUP_ATTEMPTS } }
+        : { conditions: [], values: {} };
 
     const items = [
-        // 0: the claim
+        // 0: the claim. The code is checked again in the write, so a code replaced meanwhile cannot slip through.
         claimItem(claimDoc, CLAIM_STATUS.CLAIMED, {
-            set: { status: CLAIM_STATUS.PICKED_UP, qty: counted, pickedUpAt: nowIso() },
-            conditions: ["qty = :q", "claimExpiresAt > :at"],
-            values: { ":q": claimDoc.qty, ":at": Date.now() },
+            set: { status: CLAIM_STATUS.PICKED_UP, qty: counted, pickedUpAt: nowIso(), deliverBy: Date.now() + LIMITS.DELIVERY_WINDOW_MS },
+            conditions: ["qty = :q", "claimExpiresAt > :at", ...codeChecks.conditions],
+            values: { ":q": claimDoc.qty, ":at": Date.now(), ...codeChecks.values },
         }),
         // 1: bundle
         updateItem(Bundle, { bundleId: claimDoc.bundleId }, {
@@ -568,7 +623,15 @@ const pickup = async (volunteerId, claimId, counted) => {
     }
 
     await runTransaction(items, async (failed) => {
-        if (failed === 0) return notActive(await Claim.findById(claimId));
+        if (failed !== 0) return null;
+        const fresh = await Claim.findById(claimId);
+        if (fresh?.status === CLAIM_STATUS.CLAIMED && fresh.pickupCode !== claimDoc.pickupCode) {
+            return new apiError(409, "Check the current code with the collection point", "PICKUP_CODE_CHANGED");
+        }
+        if (fresh?.status === CLAIM_STATUS.CLAIMED && (fresh.pickupAttempts || 0) >= LIMITS.PICKUP_ATTEMPTS) {
+            return new apiError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+        }
+        return notActive(fresh);
     });
 
     await cancelClaimExpiry(claimDoc.scheduleName);
@@ -576,6 +639,95 @@ const pickup = async (volunteerId, claimId, counted) => {
 
     const updated = await Claim.findById(claimId);
     await notifyPickedUp(updated);
+    return updated;
+};
+
+// Only the collection point of this trip can replace a locked pickup code.
+// The old code and the lock are checked in the write so two resets cannot both succeed.
+const resetPickupCode = async (providerId, claimId) => {
+    const claimDoc = await getOwnClaim(claimId, providerId, "providerId");
+    if (claimDoc.status !== CLAIM_STATUS.CLAIMED || !claimDoc.pickupCode) throw notActive(claimDoc);
+    let replacement = handoffCode();
+    while (replacement === claimDoc.pickupCode) replacement = handoffCode();
+    try {
+        await ddb.send(new UpdateCommand({
+            TableName: Claim.tableName,
+            Key: { claimId },
+            UpdateExpression: "SET pickupCode = :next, pickupAttempts = :zero, updatedAt = :now",
+            ConditionExpression: "providerId = :owner AND #st = :claimed AND pickupCode = :old AND pickupAttempts >= :max",
+            ExpressionAttributeNames: { "#st": "status" },
+            ExpressionAttributeValues: {
+                ":owner": providerId, ":claimed": CLAIM_STATUS.CLAIMED, ":old": claimDoc.pickupCode,
+                ":next": replacement, ":max": LIMITS.PICKUP_ATTEMPTS, ":zero": 0, ":now": nowIso(),
+            },
+        }));
+    } catch (error) {
+        if (error.name !== "ConditionalCheckFailedException") throw error;
+        throw new apiError(409, "Refresh the trip before resetting its code", "PICKUP_CODE_CHANGED");
+    }
+    await refreshPickup(providerId, claimId);
+    return { claimId, pickupCode: replacement };
+};
+
+// An overdue trip that never arrived. The shelter (for its delivery) or the collection point
+// (for a delivery or a return) reports it. In one transaction: the items count as lost
+// (inTransit -> adjusted), the shelter's need gets the room back so others can take it,
+// and the volunteer's trip closes. Until someone reports it, a late delivery still works.
+const reportNotDelivered = async (userId, role, claimId) => {
+    const claimDoc = await Claim.findById(claimId);
+    if (!claimDoc) throw new apiError(404, "Claim not found", "NOT_FOUND");
+    const owner = role === "shelter" ? claimDoc.shelterId : role === "provider" ? claimDoc.providerId : null;
+    if (owner !== userId) throw new apiError(403, "Not your trip", "FORBIDDEN");
+
+    const { status } = claimDoc;
+    const canReport = status === CLAIM_STATUS.PICKED_UP || (status === CLAIM_STATUS.RETURNING && role === "provider");
+    if (!canReport) throw notActive(claimDoc);
+    if (!claimDoc.isOverdue()) {
+        throw new apiError(409, "This trip is not overdue yet", "NOT_OVERDUE", [{ deliverBy: claimDoc.dueAt() }]);
+    }
+
+    const toShelter = status === CLAIM_STATUS.PICKED_UP;
+    const items = [
+        // 0: the claim, only if nobody delivered or reported it meanwhile
+        claimItem(claimDoc, status, {
+            set: { status: CLAIM_STATUS.NOT_DELIVERED, reportedBy: userId },
+            remove: ["pendingChange"],
+        }),
+        // 1: bundle, the items are lost
+        updateItem(Bundle, { bundleId: claimDoc.bundleId }, { change: { inTransit: -claimDoc.qty, adjusted: claimDoc.qty } }),
+        // 2: volunteer frees a slot and gets a missed trip on record
+        {
+            Update: {
+                TableName: User.tableName,
+                Key: { userId: claimDoc.volunteerId },
+                UpdateExpression: "SET activeClaims = activeClaims - :one, updatedAt = :now ADD missedTrips :one",
+                ConditionExpression: "activeClaims >= :one",
+                ExpressionAttributeValues: { ":one": 1, ":now": nowIso() },
+            },
+        },
+        // 3: ledger
+        await new StockMovement({
+            bundleId: claimDoc.bundleId,
+            from: "inTransit",
+            to: "adjusted",
+            qty: claimDoc.qty,
+            claimId,
+            needId: claimDoc.needId,
+            actorId: userId,
+            reason: MOVE_REASONS.NOT_DELIVERED,
+        }).toTxPut(),
+    ];
+    // 4: a delivery's need gets the room back. A return already let go of its need.
+    if (toShelter) items.push(updateItem(Need, { needId: claimDoc.needId }, { change: { qtyCommitted: -claimDoc.qty } }));
+
+    await runTransaction(items, async (failed) => {
+        if (failed === 0) return notActive(await Claim.findById(claimId));
+    });
+
+    if (toShelter) await syncNeed(claimDoc.needId);
+
+    const updated = await Claim.findById(claimId);
+    await notifyNotDelivered(updated, role, toShelter);
     return updated;
 };
 
@@ -886,6 +1038,7 @@ const resolveChange = async (volunteerId, claimId, choice, targetNeedId) => {
             qty: surplus,
             status: target ? CLAIM_STATUS.PICKED_UP : CLAIM_STATUS.RETURNING,
             pickedUpAt: claimDoc.pickedUpAt,
+            deliverBy: Date.now() + LIMITS.DELIVERY_WINDOW_MS,
             parentClaimId: claimId,
         });
         items.push(await child.toTxPut());
@@ -995,6 +1148,8 @@ export {
     pickup,
     deliver,
     resetHandoff,
+    resetPickupCode,
+    reportNotDelivered,
     changeNeed,
     resolveChange,
     confirmReturn,

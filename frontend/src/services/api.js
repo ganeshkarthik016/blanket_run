@@ -17,6 +17,9 @@ api.interceptors.request.use(async (config) => {
         return config;
     }
 
+    // Public pages (Impact) work signed out: no token, no Authorization header
+    if (config.public) return config;
+
     const { tokens } = await fetchAuthSession();
     if (!tokens?.idToken) throw new axios.AxiosError("Sign in required", "NO_SESSION", config);
     config.headers.Authorization = `Bearer ${tokens.idToken.toString()}`;

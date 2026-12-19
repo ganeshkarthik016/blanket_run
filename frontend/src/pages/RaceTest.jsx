@@ -4,32 +4,26 @@ import Button from "../components/ui/Button.jsx";
 import Stepper from "../components/ui/Stepper.jsx";
 import { demoService } from "../services/index.js";
 import { errorText } from "../utils/format.js";
-
-const CHECK_TEXT = {
-    nothingOversold: "Nothing claimed twice: reserved never goes above the stock",
-    bucketsAddUp: "Shelf + claimed + on the road + delivered + written off = total",
-    claimsMatchReserved: "The winning claims add up to exactly what's reserved",
-    needMatchesReserved: "The shelter's count matches the bundle's count",
-    onlyExpectedErrors: "Every loser got a clean 'stock ran out' answer, no crashes",
-};
+import { useLanguage } from "../context/LanguageContext.jsx";
 
 function Numbers({ result }) {
+    const { t } = useLanguage();
     const rows = [
-        ["Blankets on the shelf", result.stock],
-        ["Volunteers claiming at the same moment", result.volunteers],
-        [`Asked for (${result.volunteers} × ${result.qtyEach})`, result.requested],
-        ["Claims that won", result.won],
-        ["Claims turned away", result.rejected],
-        ["Blankets reserved", result.reserved],
-        ["Oversold", result.oversold],
+        [t("race.rowStock"), result.stock],
+        [t("race.rowVolunteers"), result.volunteers],
+        [t("race.rowAsked", { volunteers: result.volunteers, qty: result.qtyEach }), result.requested],
+        [t("race.rowWon"), result.won],
+        [t("race.rowRejected"), result.rejected],
+        [t("race.rowReserved"), result.reserved],
+        [t("race.rowOversold"), result.oversold, true],
     ];
     return (
         <table className="w-full text-sm">
             <tbody>
-                {rows.map(([label, value]) => (
+                {rows.map(([label, value, big]) => (
                     <tr key={label} className="border-b border-line last:border-0">
                         <td className="py-2 text-muted">{label}</td>
-                        <td className={`py-2 text-right font-bold tabular-nums ${label === "Oversold" ? "text-lg" : ""}`}>{value}</td>
+                        <td className={`py-2 text-right font-bold tabular-nums ${big ? "text-lg" : ""}`}>{value}</td>
                     </tr>
                 ))}
             </tbody>
@@ -38,6 +32,7 @@ function Numbers({ result }) {
 }
 
 export default function RaceTest() {
+    const { t } = useLanguage();
     const [setup, setSetup] = useState({ stock: 30, volunteers: 20, qty: 5 });
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
@@ -50,7 +45,7 @@ export default function RaceTest() {
         try {
             setResult(await demoService.race(setup));
         } catch (err) {
-            setError(err.api?.code === "NOT_FOUND" ? "The race test is off. Set DEMO_MODE=true on the backend to use it." : errorText(err));
+            setError(err.api?.code === "NOT_FOUND" ? t("race.off") : errorText(err, t));
         } finally {
             setBusy(false);
         }
@@ -58,28 +53,24 @@ export default function RaceTest() {
 
     return (
         <AppShell>
-            <h2 className="text-3xl font-extrabold">Race test</h2>
-            <p className="mt-2 max-w-2xl text-muted">
-                Many volunteers tap Claim on the same blankets at the same instant. Each claim is one all-or-nothing database transaction with a
-                condition on the stock, so the losers are turned away instead of being sold blankets that are already gone. This runs the real
-                claim code on a throwaway bundle, then puts everything back.
-            </p>
+            <h2 className="text-3xl font-extrabold">{t("race.title")}</h2>
+            <p className="mt-2 max-w-2xl text-muted">{t("race.intro")}</p>
 
             <div className="mt-6 flex flex-wrap items-end gap-5 rounded-xl bg-white p-4 ring-1 ring-line">
                 <label className="text-sm">
-                    <span className="mb-1 block font-bold text-muted">Blankets on the shelf</span>
-                    <Stepper value={setup.stock} onChange={set("stock")} min={1} max={200} label="Blankets on the shelf" />
+                    <span className="mb-1 block font-bold text-muted">{t("race.stock")}</span>
+                    <Stepper value={setup.stock} onChange={set("stock")} min={1} max={200} label={t("race.stock")} />
                 </label>
                 <label className="text-sm">
-                    <span className="mb-1 block font-bold text-muted">Volunteers</span>
-                    <Stepper value={setup.volunteers} onChange={set("volunteers")} min={2} max={40} label="Volunteers" />
+                    <span className="mb-1 block font-bold text-muted">{t("race.volunteers")}</span>
+                    <Stepper value={setup.volunteers} onChange={set("volunteers")} min={2} max={40} label={t("race.volunteers")} />
                 </label>
                 <label className="text-sm">
-                    <span className="mb-1 block font-bold text-muted">Each asks for</span>
-                    <Stepper value={setup.qty} onChange={set("qty")} min={1} max={20} label="Each asks for" />
+                    <span className="mb-1 block font-bold text-muted">{t("race.each")}</span>
+                    <Stepper value={setup.qty} onChange={set("qty")} min={1} max={20} label={t("race.each")} />
                 </label>
                 <Button tone="warm" busy={busy} onClick={run} className="min-w-40">
-                    Run the race
+                    {t("race.run")}
                 </Button>
             </div>
             {error && <p className="mt-4 font-bold text-madder">{error}</p>}
@@ -87,17 +78,17 @@ export default function RaceTest() {
             {result && (
                 <section className="mt-8" aria-live="polite">
                     <div className={`rounded-xl p-5 text-white ${result.balanced ? "bg-night" : "bg-madder"}`}>
-                        <p className="font-display text-5xl font-extrabold tabular-nums">{result.oversold} oversold</p>
+                        <p className="font-display text-5xl font-extrabold tabular-nums">{t("race.oversold", { n: result.oversold })}</p>
                         <p className="mt-2 text-white/80">
-                            {result.won} of {result.volunteers} claims won in {result.tookMs} ms.{" "}
-                            {result.balanced ? "Every count agrees." : "A check failed. See below."}
-                            {result.retries > 0 && ` ${result.retries} claims were asked to retry and tried again.`}
+                            {t("race.summary", { won: result.won, volunteers: result.volunteers, ms: result.tookMs })}{" "}
+                            {t(result.balanced ? "race.agree" : "race.failed")}
+                            {result.retries > 0 && " " + t("race.retries", { n: result.retries })}
                         </p>
                     </div>
 
                     <div className="mt-4 grid gap-4 md:grid-cols-[1.2fr_1fr]">
                         <div className="rounded-xl bg-white p-4 ring-1 ring-line">
-                            <h3 className="font-bold">Every volunteer</h3>
+                            <h3 className="font-bold">{t("race.every")}</h3>
                             <ul className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-8">
                                 {result.attempts.map((a, i) => (
                                     <li
@@ -105,10 +96,10 @@ export default function RaceTest() {
                                         className={`flex aspect-square flex-col items-center justify-center rounded-md text-xs font-bold ${
                                             a.won ? "bg-wool text-night" : "bg-frost text-muted ring-1 ring-line"
                                         }`}
-                                        title={a.won ? `Volunteer ${i + 1} won, ${a.ms} ms` : `Volunteer ${i + 1}: ${a.code}, ${a.ms} ms`}
+                                        title={t(a.won ? "race.wonTitle" : "race.lostTitle", { n: i + 1, ms: a.ms, code: a.code })}
                                     >
                                         <span>{i + 1}</span>
-                                        <span className="font-normal">{a.won ? `got ${result.qtyEach}` : "too late"}</span>
+                                        <span className="font-normal">{a.won ? t("race.got", { qty: result.qtyEach }) : t("race.late")}</span>
                                     </li>
                                 ))}
                             </ul>
@@ -121,13 +112,13 @@ export default function RaceTest() {
                     <ul className="mt-4 space-y-2 rounded-xl bg-white p-4 text-sm ring-1 ring-line">
                         {Object.entries(result.checks).map(([key, ok]) => (
                             <li key={key} className="flex gap-3">
-                                <span className={`font-bold ${ok ? "text-moss" : "text-madder"}`}>{ok ? "Pass" : "Fail"}</span>
-                                <span>{CHECK_TEXT[key]}</span>
+                                <span className={`font-bold ${ok ? "text-moss" : "text-madder"}`}>{t(ok ? "race.pass" : "race.fail")}</span>
+                                <span>{t("race." + key)}</span>
                             </li>
                         ))}
                         <li className="flex gap-3">
-                            <span className={`font-bold ${result.cleanedUp ? "text-moss" : "text-madder"}`}>{result.cleanedUp ? "Done" : "Fail"}</span>
-                            <span>Test stock released and written off, so the real board is untouched</span>
+                            <span className={`font-bold ${result.cleanedUp ? "text-moss" : "text-madder"}`}>{t(result.cleanedUp ? "race.done" : "race.fail")}</span>
+                            <span>{t("race.cleaned")}</span>
                         </li>
                     </ul>
                 </section>

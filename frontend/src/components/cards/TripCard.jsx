@@ -12,12 +12,14 @@ import { inputClass } from "../ui/Field.jsx";
 const STEP = { CLAIMED: "trip.go", PICKED_UP: "trip.road", RETURNING: "trip.returning" };
 
 // One active trip for the volunteer. item: { itemType, category } of the bundle.
-export default function TripCard({ claim, item, places, needsById, onChange, onDelivered }) {
+// onDelivered({ items, place, claim }): the page shows the thank-you and receipt, since this card leaves the list right away
+export default function TripCard({ claim, item, places, needsById, onChange, onDelivered, start }) {
     const { t } = useLanguage();
     const toast = useToast();
     const [busy, setBusy] = useState("");
     const [counted, setCounted] = useState(claim.qty);
     const [code, setCode] = useState("");
+    const [pickupCode, setPickupCode] = useState("");
     const countdown = useCountdown(claim.status === "CLAIMED" ? claim.claimExpiresAt : null);
 
     const from = placeName(places, claim.providerId);
@@ -37,15 +39,7 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
     const run = async (name, action, done) => {
         setBusy(name);
         try {
-            const result = await action();
-            if (name === "deliver") {
-                onDelivered({
-                    ...claim,
-                    ...(result && typeof result === "object" ? result : {}),
-                    itemType: result?.itemType ?? item?.itemType ?? claim.itemType,
-                    category: result?.category ?? item?.category ?? claim.category,
-                });
-            }
+            await action();
             toast(done);
             onChange();
         } catch (error) {
@@ -56,7 +50,25 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
         }
     };
 
+    const deliver = () => {
+        const done = { items: what, place: to };
+        return run("deliver", async () => {
+            const result = await claimService.deliver(claim.claimId, code);
+            onDelivered?.({
+                ...done,
+                claim: {
+                    ...claim,
+                    ...(result && typeof result === "object" ? result : {}),
+                    itemType: result?.itemType ?? item?.itemType ?? claim.itemType,
+                    category: result?.category ?? item?.category ?? claim.category,
+                },
+            });
+        }, t("trip.delivered", done));
+    };
+
     const change = claim.pendingChange;
+    const onTheWay = claim.status === "PICKED_UP" || claim.status === "RETURNING";
+    const dueTime = claim.deliverBy ? new Date(claim.deliverBy).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
     const target = change?.suggestedNeedId && needsById[change.suggestedNeedId];
 
     return (
@@ -80,24 +92,46 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
             </p>
             {canNavigate && (
                 <a
-                    href={directionsUrl(navigationStops)}
+                    href={directionsUrl(navigationStops, start)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
                 >
-                    Navigate
+                    {t("trip.navigate")}
                 </a>
             )}
 
+            {onTheWay && claim.overdue && (
+                <p role="status" className="mt-3 rounded-lg bg-madder/10 p-3 text-sm font-bold text-madder">
+                    {t(claim.status === "RETURNING" ? "trip.overdueReturn" : "trip.overdue")}
+                </p>
+            )}
+            {claim.status === "PICKED_UP" && !claim.overdue && dueTime && (
+                <p className="mt-2 text-sm text-muted">{t("trip.due", { time: dueTime })}</p>
+            )}
+
             {claim.status === "CLAIMED" && (
-                <div className="mt-4">
-                    <p className="mb-1 text-sm text-muted">{t("trip.actual")}</p>
+                <div className="mt-4 space-y-3">
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-muted">{t("trip.pickupCode")}</span>
+                        <input
+                            value={pickupCode}
+                            onChange={(e) => setPickupCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            placeholder={t("trip.digits")}
+                            className={`${inputClass} w-32 text-center text-lg font-bold tracking-[0.3em]`}
+                            aria-label={t("trip.pickupCode")}
+                        />
+                    </label>
+                    <p className="text-sm text-muted">{t("trip.actual")}</p>
                     <div className="flex flex-wrap items-center gap-2">
                         <Stepper value={counted} onChange={setCounted} min={1} max={claim.qty} label={t("trip.collected")} />
                         <Button
                             tone="warm"
                             busy={busy === "pickup"}
-                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted), t("trip.picked", { items: itemLabel(item, counted, t) }))}
+                            disabled={pickupCode.length !== 4}
+                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted, pickupCode), t("trip.picked", { items: itemLabel(item, counted, t) }))}
                         >
                             {t("trip.confirm", { qty: counted })}
                         </Button>
@@ -150,7 +184,7 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
                     className="mt-4 flex flex-wrap items-end gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        run("deliver", () => claimService.deliver(claim.claimId, code), t("trip.delivered", { items: what, place: to }));
+                        deliver();
                     }}
                 >
                     <label className="flex flex-col gap-1 text-sm">

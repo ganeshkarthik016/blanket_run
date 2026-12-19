@@ -40,7 +40,7 @@ export default function AppShell({ children }) {
                         </NavLink>
                         <NavLink to="/location" className={({ isActive }) => `shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${isActive ? "bg-white/15 text-white" : "text-white/65 hover:bg-night-soft hover:text-white"}`}>{user?.role === "volunteer" ? t("area.name") : t("nav.location")}</NavLink>
                         <NavLink to="/impact" className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">{t("nav.impact")}</NavLink>
-                        {conf.demoMode && <NavLink to={onRace ? `/${user?.role}` : "/race"} className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">{onRace ? t("nav.back") : "Race test"}</NavLink>}
+                        {conf.demoMode && <NavLink to={onRace ? `/${user?.role}` : "/race"} className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">{onRace ? t("nav.back") : t("race.title")}</NavLink>}
                     </nav>
                 </div>
                 {/* the blanket's border stripe */}

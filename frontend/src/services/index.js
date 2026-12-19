@@ -9,7 +9,7 @@ export const meService = {
 
 // Public, no login
 export const statsService = {
-    get: () => api.get("/stats"),
+    get: () => api.get("/stats", { public: true }),
 };
 
 export const placeService = {
@@ -42,10 +42,12 @@ export const claimService = {
     mine: (config) => api.get("/claims/mine", config),
     create: (body) => api.post("/claims", body),
     cancel: (id) => api.post(`/claims/${id}/cancel`),
-    pickup: (id, counted) => api.post(`/claims/${id}/pickup`, { counted }),
+    pickup: (id, counted, code) => api.post(`/claims/${id}/pickup`, { counted, code }),
     deliver: (id, code) => api.post(`/claims/${id}/deliver`, { code }),
     resolve: (id, body) => api.post(`/claims/${id}/resolve`, body),
     confirmReturn: (id) => api.post(`/claims/${id}/confirm-return`),
+    resetPickupCode: (id) => api.post(`/claims/${id}/reset-pickup-code`, {}),
+    notDelivered: (id) => api.post(`/claims/${id}/not-delivered`, {}),
     track: (id) => api.get(`/claims/${id}/track`),
 };
 

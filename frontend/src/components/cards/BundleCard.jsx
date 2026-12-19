@@ -10,6 +10,7 @@ import StockStripe from "../ui/StockStripe.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import Button from "../ui/Button.jsx";
 import { inputClass } from "../ui/Field.jsx";
+import OverdueBadge from "../ui/OverdueBadge.jsx";
 
 const REASON_TEXT = {
     donation: "stock.donated",
@@ -23,6 +24,7 @@ const REASON_TEXT = {
     reroute: "stock.rerouted",
     return: "status.returned",
     adjust: "stock.removed",
+    "not delivered": "stock.lost",
 };
 const TRIP_TEXT = { CLAIMED: "stock.collect", PICKED_UP: "stock.to", RETURNING: "trip.returning" };
 
@@ -75,8 +77,40 @@ export default function BundleCard({ bundle, places, onChange }) {
                         <li key={c.claimId} className="flex flex-wrap items-center justify-between gap-2">
                             <span>
                                 <b>{c.qty}</b> {t(TRIP_TEXT[c.status])} {c.status === "PICKED_UP" && placeName(places, c.shelterId)}
+                                {c.overdue && <OverdueBadge />}
                             </span>
+                            {c.status === "CLAIMED" && c.pickupCode && (
+                                <span className="text-right" title={t("stock.pickupHelp")}>
+                                    <span className="block text-xs text-muted">{t("stock.pickupCode")}</span>
+                                    <span className="font-display text-2xl font-extrabold tracking-[0.15em]">{c.pickupCode}</span>
+                                </span>
+                            )}
+                            {c.status === "CLAIMED" && c.pickupLocked && (
+                                <span className="text-right">
+                                    <span className="block text-sm font-bold text-madder">{t("stock.pickupLocked")}</span>
+                                    <Button
+                                        busy={busy === c.claimId}
+                                        onClick={() => run(c.claimId, () => claimService.resetPickupCode(c.claimId), t("stock.pickupReplaced"))}
+                                    >
+                                        {t("stock.pickupReplace")}
+                                    </Button>
+                                </span>
+                            )}
                             {c.status === "PICKED_UP" && <LiveTrip claim={c} shelter={places[c.shelterId]} />}
+                            {c.overdue && (
+                                <Button
+                                    tone="danger"
+                                    busy={busy === "report" + c.claimId}
+                                    onClick={() => {
+                                        const returning = c.status === "RETURNING";
+                                        if (confirm(t(returning ? "trip.reportReturnConfirm" : "trip.reportProvider", { qty: c.qty }))) {
+                                            run("report" + c.claimId, () => claimService.notDelivered(c.claimId), t("trip.reported"));
+                                        }
+                                    }}
+                                >
+                                    {t(c.status === "RETURNING" ? "trip.reportReturn" : "trip.report")}
+                                </Button>
+                            )}
                             {c.status === "RETURNING" && (
                                 <Button
                                     tone="warm"

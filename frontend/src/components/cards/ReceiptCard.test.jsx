@@ -37,7 +37,7 @@ it("formats delivery ID, item label, place names, and elapsed minutes", () => {
     expect(screen.getByText("North Collection Point")).toBeTruthy();
     expect(screen.getByText("Harbor Shelter")).toBeTruthy();
     expect(screen.getByText("12 min")).toBeTruthy();
-    expect(screen.getByText("Verified with the shelter's handoff code")).toBeTruthy();
+    expect(screen.getByText(/handed over with the shelter's code/)).toBeTruthy();
 });
 
 it("hides malformed optional fields without rendering undefined or NaN", () => {
@@ -54,7 +54,7 @@ it("hides malformed optional fields without rendering undefined or NaN", () => {
     expect(screen.queryByText(/Delivery ID:/)).toBeNull();
     expect(screen.queryByText(/Items:/)).toBeNull();
     expect(screen.queryByText(/From:/)).toBeNull();
-    expect(screen.queryByText(/Time:/)).toBeNull();
+    expect(screen.queryByText(/Time on the road:/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/undefined|null|NaN/);
 });
 

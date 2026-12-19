@@ -3,7 +3,8 @@ import { useState } from "react";
 import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
 import TripCard from "../../components/cards/TripCard.jsx";
-import ReceiptCard, { ReceiptDialog } from "../../components/cards/ReceiptCard.jsx";
+import DeliveredCard from "../../components/cards/DeliveredCard.jsx";
+import { ReceiptDialog } from "../../components/cards/ReceiptCard.jsx";
 import SuggestionRow from "../../components/cards/SuggestionRow.jsx";
 import { boardService, claimService, meService } from "../../services/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -25,7 +26,7 @@ const REACH = [
     [null, "volunteer.any"],
 ];
 
-const DONE_TEXT = { DELIVERED: "status.delivered", CANCELLED: "status.cancelled", EXPIRED: "status.expired", RETURNED: "status.returned" };
+const DONE_TEXT = { DELIVERED: "status.delivered", CANCELLED: "status.cancelled", EXPIRED: "status.expired", RETURNED: "status.returned", NOT_DELIVERED: "status.notDelivered" };
 
 export default function VolunteerHome() {
     const { t } = useLanguage();
@@ -38,9 +39,8 @@ export default function VolunteerHome() {
     // What the map's route shows: an active trip (claimId), a suggestion ("pickups"), or null = first active trip
     const [focus, setFocus] = useState(null);
     const [claiming, setClaiming] = useState(null);
-    const [deliveryReceipt, setDeliveryReceipt] = useState(null);
-    const [historyReceipt, setHistoryReceipt] = useState(null);
-    const [dismissedDeliveryId, setDismissedDeliveryId] = useState(null);
+    const [delivered, setDelivered] = useState(null);
+    const [receipt, setReceipt] = useState(null);
 
     const claims = useLive((signal) => claimService.mine({ signal }), {
         onlinePollMs: 15000,
@@ -58,6 +58,8 @@ export default function VolunteerHome() {
     const source = trackingActive
         ? (status === "on" ? "live" : status === "uploadFailed" ? "upload" : unavailable ? "offline" : "wait")
         : here.position ? "here" : home ? "home" : last ? "last" : unavailable ? "denied" : "wait";
+    // Start the Navigate route from where you really are; home area and last stop are only guesses
+    const youAreHere = source === "live" ? position : source === "here" ? here.position : null;
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
@@ -81,7 +83,7 @@ export default function VolunteerHome() {
     const widerReach = REACH.find(([km]) => km === null || (maxKm && km > maxKm))?.[0];
     const bundlesById = Object.fromEntries((board.data?.bundles || []).map((b) => [b.bundleId, b]));
     const needsById = Object.fromEntries((board.data?.needs || []).map((n) => [n.needId, n]));
-    const active = myClaims.filter((c) => ACTIVE.includes(c.status) && c.claimId !== dismissedDeliveryId);
+    const active = myClaims.filter((c) => ACTIVE.includes(c.status));
     const done = myClaims.filter((c) => !ACTIVE.includes(c.status)).slice(0, 5);
 
     const refreshAll = () => {
@@ -151,56 +153,28 @@ export default function VolunteerHome() {
     return (
         <AppShell>
             <PageHeader eyebrow={t("common.volunteer")} title={t("volunteer.title")} description={t("volunteer.help")} />
+            {delivered && (
+                <DeliveredCard
+                    items={delivered.items}
+                    place={delivered.place}
+                    onDone={() => setDelivered(null)}
+                    onReceipt={() => setReceipt(delivered.claim)}
+                />
+            )}
             {active.length > 0 && (
                 <section className="mb-8">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
-                        {active.filter((c) => c.claimId !== deliveryReceipt?.claimId).map((c) => (
+                        {active.map((c) => (
                             <div
                                 key={c.claimId}
                                 onClick={() => setFocus(c.claimId)}
                                 className={`rounded-xl ${focusedTrip?.claimId === c.claimId ? "ring-2 ring-wool" : ""}`}
                             >
-                                <TripCard
-                                    claim={c}
-                                    item={itemFor(c)}
-                                    places={places}
-                                    needsById={needsById}
-                                    onChange={refreshAll}
-                                    onDelivered={setDeliveryReceipt}
-                                />
+                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} onDelivered={setDelivered} start={youAreHere} />
                             </div>
                         ))}
-                        {deliveryReceipt && (
-                            <div key={deliveryReceipt.claimId}>
-                                <ReceiptCard
-                                    claim={deliveryReceipt}
-                                    item={deliveryReceipt}
-                                    places={places}
-                                    onDone={() => {
-                                        setDismissedDeliveryId(deliveryReceipt.claimId);
-                                        setDeliveryReceipt(null);
-                                        refreshAll();
-                                    }}
-                                />
-                            </div>
-                        )}
                     </div>
-                </section>
-            )}
-
-            {deliveryReceipt && active.length === 0 && (
-                <section className="mb-8" aria-label="Completed delivery receipt">
-                    <ReceiptCard
-                        claim={deliveryReceipt}
-                        item={deliveryReceipt}
-                        places={places}
-                        onDone={() => {
-                            setDismissedDeliveryId(deliveryReceipt.claimId);
-                            setDeliveryReceipt(null);
-                            refreshAll();
-                        }}
-                    />
                 </section>
             )}
 
@@ -303,6 +277,7 @@ export default function VolunteerHome() {
                                         onSelect={() => selectSuggestion(i)}
                                         onClaim={claim}
                                         busy={claiming === s}
+                                        start={youAreHere}
                                     />
                                 ))}
                             </ul>
@@ -322,8 +297,8 @@ export default function VolunteerHome() {
                                 </span>
                                 <span className="text-muted">{t(DONE_TEXT[c.status])}</span>
                                 {c.status === "DELIVERED" && (
-                                    <button type="button" className="font-bold text-night underline" onClick={() => setHistoryReceipt(c)}>
-                                        Receipt
+                                    <button type="button" className="font-bold text-night underline" onClick={() => setReceipt(c)}>
+                                        {t("receipt.open")}
                                     </button>
                                 )}
                             </li>
@@ -331,14 +306,7 @@ export default function VolunteerHome() {
                     </ul>
                 </section>
             )}
-            {historyReceipt && (
-                <ReceiptDialog
-                    claim={historyReceipt}
-                    item={itemFor(historyReceipt)}
-                    places={places}
-                    onClose={() => setHistoryReceipt(null)}
-                />
-            )}
+            {receipt && <ReceiptDialog claim={receipt} item={itemFor(receipt)} places={places} onClose={() => setReceipt(null)} />}
         </AppShell>
     );
 }

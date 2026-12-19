@@ -15,7 +15,7 @@ function Metric({ label, value, icon }) {
 }
 
 // One pickup the volunteer could do: bundle at a collection point -> need at a shelter
-export default function SuggestionRow({ suggestion, places, selected, onSelect, onClaim, busy }) {
+export default function SuggestionRow({ suggestion, places, selected, onSelect, onClaim, busy, start }) {
     const { t } = useLanguage();
     const { bundle, need, maxQty, tripKm, toDonorKm, etaMin } = suggestion;
     const [qty, setQty] = useState(maxQty);
@@ -54,12 +54,12 @@ export default function SuggestionRow({ suggestion, places, selected, onSelect, 
                 </div>
                 {canNavigate && (
                     <a
-                        href={directionsUrl(stops)}
+                        href={directionsUrl(stops, start)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
                     >
-                        Navigate
+                        {t("trip.navigate")}
                     </a>
                 )}
                 <Button tone="warm" busy={busy} disabled={maxQty < 1} className="min-w-32 flex-1 sm:flex-none" onClick={() => onClaim(suggestion, amount)}>

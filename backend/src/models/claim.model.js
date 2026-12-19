@@ -1,5 +1,5 @@
 import { Schema, model } from "../utils/dynamoModel.js";
-import { CLAIM_STATUS, ACTIVE_CLAIM_STATUSES } from "../constants.js";
+import { CLAIM_STATUS, ACTIVE_CLAIM_STATUSES, LIMITS } from "../constants.js";
 import { newId } from "../utils/ids.js";
 
 // One trip: one bundle -> one need, carried by one volunteer.
@@ -59,6 +59,14 @@ const claimSchema = new Schema(
         deliveredAt: { type: String },
         parentClaimId: { type: String },
 
+        // The collection point reads this code to the volunteer at pickup. Never sent to volunteers or shelters.
+        pickupCode: { type: String },
+        pickupAttempts: { type: Number, default: 0 },
+
+        // Set at pickup: after this the trip is overdue and can be reported as not delivered
+        deliverBy: { type: Number },
+        reportedBy: { type: String },
+
         pendingChange: {
             type: Object,
         },
@@ -70,6 +78,28 @@ const claimSchema = new Schema(
 
 claimSchema.methods.isActive = function () {
     return ACTIVE_CLAIM_STATUSES.includes(this.status);
+};
+
+// When the trip becomes overdue. Older trips have no deliverBy, so it is worked out from the pickup time.
+claimSchema.methods.dueAt = function () {
+    if (this.deliverBy) return this.deliverBy;
+    return this.pickedUpAt ? Date.parse(this.pickedUpAt) + LIMITS.DELIVERY_WINDOW_MS : null;
+};
+
+claimSchema.methods.isOverdue = function (now = Date.now()) {
+    const due = this.dueAt();
+    return [CLAIM_STATUS.PICKED_UP, CLAIM_STATUS.RETURNING].includes(this.status) && !!due && due <= now;
+};
+
+// What a user may see. Only the collection point gets the pickup code.
+claimSchema.methods.view = function (role) {
+    const { pickupCode, pickupAttempts = 0, ...rest } = this.toObject();
+    const shown = { ...rest, deliverBy: this.dueAt() ?? undefined, overdue: this.isOverdue() };
+    if (role === "provider" && this.status === CLAIM_STATUS.CLAIMED && pickupCode) {
+        shown.pickupLocked = pickupAttempts >= LIMITS.PICKUP_ATTEMPTS;
+        if (!shown.pickupLocked) shown.pickupCode = pickupCode;
+    }
+    return shown;
 };
 
 claimSchema.statics.findStale = async function (now = Date.now(), limit) {

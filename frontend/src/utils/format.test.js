@@ -28,3 +28,12 @@ it("accepts zero and numeric-string coordinates, but rejects empty or non-finite
         expect(hasValidCoordinates(point)).toBe(false);
     }
 });
+
+it("starts the route from the volunteer's own position when it is known", async () => {
+    const { directionsUrl } = await import("./format.js");
+    const pickup = { lat: 12.97, lng: 77.59 }, shelter = { lat: 12.99, lng: 77.61 };
+    expect(directionsUrl([pickup, shelter], { lat: 12.9512345, lng: 77.5754321 }))
+        .toBe("https://www.google.com/maps/dir/?api=1&origin=12.95123,77.57543&destination=12.99,77.61&waypoints=12.97%2C77.59&travelmode=driving");
+    expect(directionsUrl([pickup, shelter], null)).not.toContain("origin=");
+    expect(directionsUrl([pickup, shelter], { lat: null, lng: 77 })).not.toContain("origin=");
+});

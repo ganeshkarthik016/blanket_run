@@ -109,10 +109,9 @@ it("passes the delivered response and preserved item details to receipt state", 
     fireEvent.click(screen.getByRole("button", { name: "Hand over" }));
 
     await waitFor(() => expect(onDelivered).toHaveBeenCalledWith({
-        ...deliveryClaim,
-        ...delivered,
-        itemType: "blanket",
-        category: "adult",
+        items: "8 adult blankets",
+        place: "Harbor Shelter",
+        claim: { ...deliveryClaim, ...delivered, itemType: "blanket", category: "adult" },
     }));
     expect(claimService.deliver).toHaveBeenCalledWith(deliveryClaim.claimId, "4821");
 });

@@ -1,7 +1,7 @@
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import LiveTrip from "./LiveTrip.jsx";
-import { needService } from "../../services/index.js";
+import { needService, claimService } from "../../services/index.js";
 import { useLive } from "../../hooks/useLive.js";
 import { useToast } from "../../context/ToastContext.jsx";
 import { placeName } from "../../hooks/usePlaces.js";
@@ -10,6 +10,7 @@ import Urgency from "../ui/Urgency.jsx";
 import StockStripe from "../ui/StockStripe.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import Button from "../ui/Button.jsx";
+import OverdueBadge from "../ui/OverdueBadge.jsx";
 import { ReceiptDialog } from "./ReceiptCard.jsx";
 
 const STATUS_TEXT = { OPEN: "need.looking", COVERED: "need.covered", FULFILLED: "need.fulfilled", CANCELLED: "status.cancelled" };
@@ -78,11 +79,27 @@ export default function NeedCard({ need, places, onChange }) {
                     {incoming.map((c) => (
                         <li key={c.claimId}>
                             <b>{c.qty}</b> {t("need.from", { place: placeName(places, c.providerId) })}: {t(TRIP_TEXT[c.status])}
-                            {c.status === "PICKED_UP" && <LiveTrip claim={c} shelter={need} />}
+                            {c.overdue && <OverdueBadge />}
                             {c.status === "DELIVERED" && (
                                 <Button type="button" tone="quiet" className="ml-2" onClick={() => setReceiptClaim(c)}>
-                                    Receipt
+                                    {t("receipt.open")}
                                 </Button>
+                            )}
+                            {c.status === "PICKED_UP" && <LiveTrip claim={c} shelter={need} />}
+                            {c.status === "PICKED_UP" && c.overdue && (
+                                <div className="mt-2">
+                                    <Button
+                                        tone="danger"
+                                        busy={busy === "report" + c.claimId}
+                                        onClick={() => {
+                                            if (confirm(t("trip.reportShelter", { qty: c.qty }))) {
+                                                run("report" + c.claimId, () => claimService.notDelivered(c.claimId), t("trip.reported"));
+                                            }
+                                        }}
+                                    >
+                                        {t("trip.report")}
+                                    </Button>
+                                </div>
                             )}
                         </li>
                     ))}

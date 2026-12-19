@@ -12,7 +12,7 @@ import { inputClass } from "../ui/Field.jsx";
 const STEP = { CLAIMED: "trip.go", PICKED_UP: "trip.road", RETURNING: "trip.returning" };
 
 // One active trip for the volunteer. item: { itemType, category } of the bundle.
-export default function TripCard({ claim, item, places, needsById, onChange }) {
+export default function TripCard({ claim, item, places, needsById, onChange, onDelivered }) {
     const { t } = useLanguage();
     const toast = useToast();
     const [busy, setBusy] = useState("");
@@ -37,7 +37,15 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
     const run = async (name, action, done) => {
         setBusy(name);
         try {
-            await action();
+            const result = await action();
+            if (name === "deliver") {
+                onDelivered({
+                    ...claim,
+                    ...(result && typeof result === "object" ? result : {}),
+                    itemType: result?.itemType ?? item?.itemType ?? claim.itemType,
+                    category: result?.category ?? item?.category ?? claim.category,
+                });
+            }
             toast(done);
             onChange();
         } catch (error) {

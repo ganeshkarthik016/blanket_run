@@ -10,6 +10,7 @@ import Urgency from "../ui/Urgency.jsx";
 import StockStripe from "../ui/StockStripe.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import Button from "../ui/Button.jsx";
+import { ReceiptDialog } from "./ReceiptCard.jsx";
 
 const STATUS_TEXT = { OPEN: "need.looking", COVERED: "need.covered", FULFILLED: "need.fulfilled", CANCELLED: "status.cancelled" };
 const TRIP_TEXT = { CLAIMED: "need.going", PICKED_UP: "need.coming", DELIVERED: "status.delivered" };
@@ -21,6 +22,7 @@ export default function NeedCard({ need, places, onChange }) {
     const [editing, setEditing] = useState(false);
     const [qty, setQty] = useState(need.qtyNeeded);
     const [busy, setBusy] = useState("");
+    const [receiptClaim, setReceiptClaim] = useState(null);
     const trips = useLive(() => needService.claims(need.needId), { deps: [need.needId, need.version] });
 
     const closed = need.status === "CANCELLED" || need.status === "FULFILLED";
@@ -77,6 +79,11 @@ export default function NeedCard({ need, places, onChange }) {
                         <li key={c.claimId}>
                             <b>{c.qty}</b> {t("need.from", { place: placeName(places, c.providerId) })}: {t(TRIP_TEXT[c.status])}
                             {c.status === "PICKED_UP" && <LiveTrip claim={c} shelter={need} />}
+                            {c.status === "DELIVERED" && (
+                                <Button type="button" tone="quiet" className="ml-2" onClick={() => setReceiptClaim(c)}>
+                                    Receipt
+                                </Button>
+                            )}
                         </li>
                     ))}
                 </ul>
@@ -124,6 +131,18 @@ export default function NeedCard({ need, places, onChange }) {
                         </p>
                     )}
                 </div>
+            )}
+            {receiptClaim && (
+                <ReceiptDialog
+                    claim={{
+                        ...receiptClaim,
+                        itemType: receiptClaim.itemType ?? need.itemType,
+                        category: receiptClaim.category ?? need.category,
+                    }}
+                    item={need}
+                    places={places}
+                    onClose={() => setReceiptClaim(null)}
+                />
             )}
         </article>
     );

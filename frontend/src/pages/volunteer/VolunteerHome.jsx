@@ -3,6 +3,7 @@ import { useState } from "react";
 import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
 import TripCard from "../../components/cards/TripCard.jsx";
+import ReceiptCard, { ReceiptDialog } from "../../components/cards/ReceiptCard.jsx";
 import SuggestionRow from "../../components/cards/SuggestionRow.jsx";
 import { boardService, claimService, meService } from "../../services/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -37,6 +38,9 @@ export default function VolunteerHome() {
     // What the map's route shows: an active trip (claimId), a suggestion ("pickups"), or null = first active trip
     const [focus, setFocus] = useState(null);
     const [claiming, setClaiming] = useState(null);
+    const [deliveryReceipt, setDeliveryReceipt] = useState(null);
+    const [historyReceipt, setHistoryReceipt] = useState(null);
+    const [dismissedDeliveryId, setDismissedDeliveryId] = useState(null);
 
     const claims = useLive((signal) => claimService.mine({ signal }), {
         onlinePollMs: 15000,
@@ -77,7 +81,7 @@ export default function VolunteerHome() {
     const widerReach = REACH.find(([km]) => km === null || (maxKm && km > maxKm))?.[0];
     const bundlesById = Object.fromEntries((board.data?.bundles || []).map((b) => [b.bundleId, b]));
     const needsById = Object.fromEntries((board.data?.needs || []).map((n) => [n.needId, n]));
-    const active = myClaims.filter((c) => ACTIVE.includes(c.status));
+    const active = myClaims.filter((c) => ACTIVE.includes(c.status) && c.claimId !== dismissedDeliveryId);
     const done = myClaims.filter((c) => !ACTIVE.includes(c.status)).slice(0, 5);
 
     const refreshAll = () => {
@@ -151,16 +155,52 @@ export default function VolunteerHome() {
                 <section className="mb-8">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
-                        {active.map((c) => (
+                        {active.filter((c) => c.claimId !== deliveryReceipt?.claimId).map((c) => (
                             <div
                                 key={c.claimId}
                                 onClick={() => setFocus(c.claimId)}
                                 className={`rounded-xl ${focusedTrip?.claimId === c.claimId ? "ring-2 ring-wool" : ""}`}
                             >
-                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} />
+                                <TripCard
+                                    claim={c}
+                                    item={itemFor(c)}
+                                    places={places}
+                                    needsById={needsById}
+                                    onChange={refreshAll}
+                                    onDelivered={setDeliveryReceipt}
+                                />
                             </div>
                         ))}
+                        {deliveryReceipt && (
+                            <div key={deliveryReceipt.claimId}>
+                                <ReceiptCard
+                                    claim={deliveryReceipt}
+                                    item={deliveryReceipt}
+                                    places={places}
+                                    onDone={() => {
+                                        setDismissedDeliveryId(deliveryReceipt.claimId);
+                                        setDeliveryReceipt(null);
+                                        refreshAll();
+                                    }}
+                                />
+                            </div>
+                        )}
                     </div>
+                </section>
+            )}
+
+            {deliveryReceipt && active.length === 0 && (
+                <section className="mb-8" aria-label="Completed delivery receipt">
+                    <ReceiptCard
+                        claim={deliveryReceipt}
+                        item={deliveryReceipt}
+                        places={places}
+                        onDone={() => {
+                            setDismissedDeliveryId(deliveryReceipt.claimId);
+                            setDeliveryReceipt(null);
+                            refreshAll();
+                        }}
+                    />
                 </section>
             )}
 
@@ -281,10 +321,23 @@ export default function VolunteerHome() {
                                     {t("volunteer.destination", { qty: c.qty, place: placeName(places, c.shelterId) })}
                                 </span>
                                 <span className="text-muted">{t(DONE_TEXT[c.status])}</span>
+                                {c.status === "DELIVERED" && (
+                                    <button type="button" className="font-bold text-night underline" onClick={() => setHistoryReceipt(c)}>
+                                        Receipt
+                                    </button>
+                                )}
                             </li>
                         ))}
                     </ul>
                 </section>
+            )}
+            {historyReceipt && (
+                <ReceiptDialog
+                    claim={historyReceipt}
+                    item={itemFor(historyReceipt)}
+                    places={places}
+                    onClose={() => setHistoryReceipt(null)}
+                />
             )}
         </AppShell>
     );

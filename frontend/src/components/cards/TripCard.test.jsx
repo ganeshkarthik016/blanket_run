@@ -1,13 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "../../context/LanguageContext.jsx";
+import { claimService } from "../../services/index.js";
 import TripCard from "./TripCard.jsx";
 
 vi.mock("../../hooks/useCountdown.js", () => ({ useCountdown: () => ({ left: 60000, text: "1:00" }) }));
 vi.mock("../../context/ToastContext.jsx", () => ({ useToast: () => vi.fn() }));
-vi.mock("../../services/index.js", () => ({ claimService: {} }));
+vi.mock("../../services/index.js", () => ({
+    claimService: {
+        deliver: vi.fn(),
+        pickup: vi.fn(),
+        cancel: vi.fn(),
+        resolve: vi.fn(),
+    },
+}));
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
 
 const places = {
     "provider-1": { userId: "provider-1", name: "Collection point", lat: 0, lng: 0 },
@@ -53,4 +65,66 @@ it.each([
 ])("hides Navigate for %s when a required place coordinate is missing or invalid", (status, placeRows) => {
     renderTrip(status, placeRows);
     expect(screen.queryByRole("link", { name: "Navigate" })).toBeNull();
+});
+
+const deliveryClaim = {
+    claimId: "claim-123456",
+    qty: 8,
+    status: "PICKED_UP",
+    providerId: "provider-1",
+    shelterId: "shelter-1",
+    itemType: "blanket",
+    category: "adult",
+    pickedUpAt: "2026-01-01T10:00:00.000Z",
+};
+
+const renderDeliveryTrip = (onDelivered = vi.fn()) => render(
+    <LanguageProvider>
+        <TripCard
+            claim={deliveryClaim}
+            item={{ itemType: "blanket", category: "adult" }}
+            places={{ "provider-1": { name: "North Point" }, "shelter-1": { name: "Harbor Shelter" } }}
+            needsById={{}}
+            onChange={vi.fn()}
+            onDelivered={onDelivered}
+        />
+    </LanguageProvider>,
+);
+
+it("passes the delivered response and preserved item details to receipt state", async () => {
+    const onDelivered = vi.fn();
+    const delivered = {
+        claimId: deliveryClaim.claimId,
+        qty: 8,
+        status: "DELIVERED",
+        providerId: deliveryClaim.providerId,
+        shelterId: deliveryClaim.shelterId,
+        pickedUpAt: deliveryClaim.pickedUpAt,
+        deliveredAt: "2026-01-01T10:12:00.000Z",
+    };
+    claimService.deliver.mockResolvedValue(delivered);
+    renderDeliveryTrip(onDelivered);
+
+    fireEvent.change(screen.getByLabelText("Handoff code"), { target: { value: "4821" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hand over" }));
+
+    await waitFor(() => expect(onDelivered).toHaveBeenCalledWith({
+        ...deliveryClaim,
+        ...delivered,
+        itemType: "blanket",
+        category: "adult",
+    }));
+    expect(claimService.deliver).toHaveBeenCalledWith(deliveryClaim.claimId, "4821");
+});
+
+it("does not send a receipt after a failed delivery", async () => {
+    const onDelivered = vi.fn();
+    claimService.deliver.mockRejectedValue(new Error("invalid handoff code"));
+    renderDeliveryTrip(onDelivered);
+
+    fireEvent.change(screen.getByLabelText("Handoff code"), { target: { value: "0000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hand over" }));
+
+    await waitFor(() => expect(claimService.deliver).toHaveBeenCalledWith(deliveryClaim.claimId, "0000"));
+    expect(onDelivered).not.toHaveBeenCalled();
 });

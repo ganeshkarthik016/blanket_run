@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { meService } from "../services/index.js";
 
 const SEND_EVERY_MS = 20000;
@@ -7,10 +7,9 @@ export const hasActiveDelivery = (claims = []) =>
     claims.some((claim) => claim.status === "PICKED_UP");
 
 // Volunteer only. GPS is watched only during a PICKED_UP delivery.
-export function useMyLocation(fallback, enabled = true, identity = null) {
+export function useMyLocation(fallback, enabled = false, identity = null) {
     const [trackedPosition, setTrackedPosition] = useState(() => ({ identity, position: null }));
     const [status, setStatus] = useState("off");
-    const lastSent = useRef(0);
     const [retryCount, setRetryCount] = useState(0);
     const retry = useCallback(() => setRetryCount((count) => count + 1), []);
 
@@ -26,54 +25,72 @@ export function useMyLocation(fallback, enabled = true, identity = null) {
 
         let watching = true;
         let watchId;
-        const requests = new Set();
-        let lastPoint = null;
-        lastSent.current = 0;
+        let timer;
+        let pending;
+        let lastSent = -Infinity;
         setStatus("asking");
+        setTrackedPosition({ identity, position: null });
 
         const cleanup = () => {
             if (!watching) return;
             watching = false;
+            clearTimeout(timer);
             if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
-            for (const controller of requests) controller.abort();
-            requests.clear();
-        };
-        const stop = (nextStatus) => {
-            cleanup();
-            setStatus(nextStatus);
+            pending?.abort();
         };
 
-        let id;
-        try {
-            id = navigator.geolocation.watchPosition(
-                ({ coords }) => {
-                    if (!watching) return;
-                    const next = { lat: +coords.latitude.toFixed(5), lng: +coords.longitude.toFixed(5) };
-                    setTrackedPosition({ identity, position: next });
-                    setStatus("on");
-                    const changed = !lastPoint || next.lat !== lastPoint.lat || next.lng !== lastPoint.lng;
-                    if (changed && Date.now() - lastSent.current >= SEND_EVERY_MS) {
-                        lastPoint = next;
-                        lastSent.current = Date.now();
-                        const controller = new AbortController();
-                        requests.add(controller);
-                        meService.sendLocation(next.lat, next.lng, { signal: controller.signal })
-                            .catch(() => {})
-                            .finally(() => requests.delete(controller));
-                    }
-                },
-                (error) => stop(error?.code === 1 ? "denied" : "unavailable"),
-                { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 },
-            );
-        } catch {
-            stop("unavailable");
-            return cleanup;
+        const failure = (error) => {
+            if (!watching) return;
+            cleanup();
+            setStatus(error?.code === 1 ? "denied" : "unavailable");
+        };
+
+        // A stationary phone may emit no watch events. Request a fresh fix
+        // instead of repeatedly stamping an old position as current.
+        const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
+        function refresh() {
+            if (!watching) return;
+            try {
+                navigator.geolocation.getCurrentPosition(onPosition, failure, options);
+            } catch {
+                failure();
+            }
         }
-        watchId = id;
-        if (!watching) navigator.geolocation.clearWatch(watchId);
+
+        function onPosition({ coords }) {
+            if (!watching) return;
+            const next = { lat: +coords.latitude.toFixed(5), lng: +coords.longitude.toFixed(5) };
+            setTrackedPosition({ identity, position: next });
+            if (pending || Date.now() - lastSent < SEND_EVERY_MS) return;
+            clearTimeout(timer);
+            lastSent = Date.now();
+            void upload(next);
+        }
+
+        async function upload(next) {
+            pending = new AbortController();
+            const timeout = setTimeout(() => pending?.abort(), 12000);
+            try {
+                await meService.sendLocation(next.lat, next.lng, { signal: pending.signal });
+                if (watching) setStatus("on");
+            } catch {
+                if (watching) setStatus("uploadFailed");
+            } finally {
+                clearTimeout(timeout);
+                pending = null;
+                if (watching) timer = setTimeout(refresh, SEND_EVERY_MS);
+            }
+        }
+
+        try {
+            watchId = navigator.geolocation.watchPosition(onPosition, failure, options);
+            if (!watching) navigator.geolocation.clearWatch(watchId);
+        } catch {
+            failure();
+        }
         return cleanup;
     }, [enabled, identity, retryCount]);
 
-    const position = trackedPosition.identity === identity ? trackedPosition.position : null;
+    const position = enabled && trackedPosition.identity === identity ? trackedPosition.position : null;
     return { position: position || fallback || null, status, retry };
 }

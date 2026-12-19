@@ -18,7 +18,7 @@ function stub(path, names) {
     }
     mock.module(path, { namedExports });
 }
-stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed");
+stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed resetHandoff");
 stub("../src/services/location.service.js", "saveLocation trackTrip");
 stub("../src/services/board.service.js", "buildBoard checkIntegrity");
 
@@ -57,6 +57,7 @@ const claim = { bundleId: "b", needId: "n", qty: 5 };
 for (const [method, path, role, body, expected, status] of [
     ["POST", "/bundles", p, stock, ["addStock", "u", stock], 201],
     ["POST", "/bundles/b/adjust", p, { qty: 1, reason: "wet" }, ["adjustStock", "u", "b", 1, "wet"]],
+    ["POST", "/needs/n/reset-code", s, {}, ["resetHandoff", "u", "n"]],
     ["POST", "/needs", s, need, ["createNeed", "u", need], 201],
     ["PATCH", "/needs/n", s, { qty: 10 }, ["changeNeed", "u", "n", { qty: 10, urgency: undefined }]],
     ["DELETE", "/needs/n", s, undefined, ["changeNeed", "u", "n", { qty: 0, cancel: true }]],

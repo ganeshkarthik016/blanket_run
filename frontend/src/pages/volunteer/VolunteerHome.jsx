@@ -44,12 +44,16 @@ export default function VolunteerHome() {
     });
     const myClaims = claims.data || [];
     const trackingActive = hasActiveDelivery(myClaims);
-    // While browsing: where you are right now (read on the phone, not uploaded), else home area, else last delivery spot.
-    // During a picked-up delivery: live tracking (useMyLocation), which is the only time location is sent.
+    // While browsing: where you are right now (used for the board request), else home area, else last delivery spot.
+    // Only active deliveries publish live tracking updates to trip participants.
     const here = useHereOnce(!trackingActive);
     const fallback = here.position || home || last;
     const { position, status, retry: retryLocation } = useMyLocation(fallback, trackingActive, user?.userId);
-    const source = trackingActive && status === "on" ? "live" : here.position ? "here" : home ? "home" : last ? "last" : null;
+    const locationStatus = trackingActive ? status : here.status;
+    const unavailable = ["denied", "unavailable"].includes(locationStatus);
+    const source = trackingActive
+        ? (status === "on" ? "live" : status === "uploadFailed" ? "upload" : unavailable ? "offline" : "wait")
+        : here.position ? "here" : home ? "home" : last ? "last" : unavailable ? "denied" : "wait";
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
@@ -164,7 +168,7 @@ export default function VolunteerHome() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.available")}</h2>
                     <p className="text-sm text-muted">
-                        {t(source ? "area." + source : "volunteer.enable")}
+                        <span role="status">{t("area." + source)}</span>
                         {source === "here" && here.accuracy > 200 && (
                             <span className="block text-xs">
                                 {t("area.accuracy", { distance: here.accuracy >= 1000 ? `${(here.accuracy / 1000).toFixed(1)} km` : `${here.accuracy} m` })}
@@ -172,8 +176,8 @@ export default function VolunteerHome() {
                                 <button type="button" className="font-bold underline" onClick={here.retry}>{t("area.retry")}</button>
                             </span>
                         )}
-                        {trackingActive && ["denied", "unavailable"].includes(status) && (
-                            <button type="button" className="ml-2 font-bold underline" onClick={retryLocation}>
+                        {(unavailable || status === "uploadFailed") && (
+                            <button type="button" className="ml-2 font-bold underline" onClick={trackingActive ? retryLocation : here.retry}>
                                 {t("volunteer.retry")}
                             </button>
                         )}

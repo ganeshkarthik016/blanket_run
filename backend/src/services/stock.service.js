@@ -1,4 +1,6 @@
 import { ddb, TransactWriteCommand, UpdateCommand, cancellationCodes, isTxCancelled } from "../utils/ddb.js";
+import { pushToUser } from "../utils/ws.js";
+import { handoffCode } from "../utils/ids.js";
 import { apiError } from "../utils/apiError.js";
 import { scheduleClaimExpiry, cancelClaimExpiry } from "../utils/scheduler.js";
 import { LIMITS, MOVE_REASONS, NEED_STATUS, CLAIM_STATUS } from "../constants.js";
@@ -577,6 +579,43 @@ const pickup = async (volunteerId, claimId, counted) => {
     return updated;
 };
 
+// Refresh the owner's dashboard without including the code in any event.
+const refreshHandoff = async (shelterId, needId) => {
+    try {
+        await pushToUser(shelterId, { type: "need.updated", needId });
+    } catch (error) {
+        console.error("Handoff refresh failed", error.name);
+    }
+};
+
+// Only the owning shelter can replace a locked code. The old code and lock
+// are checked in the write so concurrent resets cannot both succeed.
+const resetHandoff = async (shelterId, needId) => {
+    const need = await Need.findById(needId);
+    if (!need || need.shelterId !== shelterId) throw new apiError(404, "Need not found", "NOT_FOUND");
+    let replacement = handoffCode();
+    while (replacement === need.handoffCode) replacement = handoffCode();
+    try {
+        await ddb.send(new UpdateCommand({
+            TableName: Need.tableName,
+            Key: { needId },
+            UpdateExpression: "SET handoffCode = :next, codeAttempts = :zero, updatedAt = :now",
+            ConditionExpression: "shelterId = :owner AND handoffCode = :old AND codeAttempts >= :max AND #st IN (:open, :covered)",
+            ExpressionAttributeNames: { "#st": "status" },
+            ExpressionAttributeValues: {
+                ":owner": shelterId, ":old": need.handoffCode, ":next": replacement,
+                ":max": LIMITS.HANDOFF_ATTEMPTS, ":zero": 0, ":now": nowIso(),
+                ":open": NEED_STATUS.OPEN, ":covered": NEED_STATUS.COVERED,
+            },
+        }));
+    } catch (error) {
+        if (error.name !== "ConditionalCheckFailedException") throw error;
+        throw new apiError(409, "Refresh the request before resetting its code", "CODE_CHANGED");
+    }
+    await refreshHandoff(shelterId, needId);
+    return { handoffCode: replacement };
+};
+
 // PICKED_UP -> DELIVERED when the shelter's code matches: inTransit -> delivered
 const deliver = async (volunteerId, claimId, code) => {
     const claimDoc = await getOwnClaim(claimId, volunteerId);
@@ -587,18 +626,28 @@ const deliver = async (volunteerId, claimId, code) => {
 
     const need = await Need.findById(claimDoc.needId);
     if (need.codeAttempts >= LIMITS.HANDOFF_ATTEMPTS) {
-        throw new apiError(409, "Too many wrong codes. Ask the shelter to confirm", "CODE_LOCKED");
+        throw new apiError(409, "Ask the shelter for a new code", "CODE_LOCKED");
     }
     if (code !== need.handoffCode) {
-        await ddb.send(
-            new UpdateCommand({
+        let attemptsLeft;
+        try {
+            const { Attributes } = await ddb.send(new UpdateCommand({
                 TableName: Need.tableName,
                 Key: { needId: need.needId },
                 UpdateExpression: "ADD codeAttempts :one",
-                ExpressionAttributeValues: { ":one": 1 },
-            })
-        );
-        const attemptsLeft = LIMITS.HANDOFF_ATTEMPTS - need.codeAttempts - 1;
+                ConditionExpression: "handoffCode = :code AND codeAttempts < :max",
+                ExpressionAttributeValues: { ":one": 1, ":code": need.handoffCode, ":max": LIMITS.HANDOFF_ATTEMPTS },
+                ReturnValues: "UPDATED_NEW",
+            }));
+            attemptsLeft = LIMITS.HANDOFF_ATTEMPTS - Attributes.codeAttempts;
+        } catch (error) {
+            if (error.name !== "ConditionalCheckFailedException") throw error;
+            throw new apiError(409, "Check the current code with the shelter", "CODE_CHANGED");
+        }
+        if (!attemptsLeft) {
+            await refreshHandoff(need.shelterId, need.needId);
+            throw new apiError(409, "Ask the shelter for a new code", "CODE_LOCKED");
+        }
         throw new apiError(409, `Wrong code, ${attemptsLeft} tries left`, "WRONG_CODE", [{ attemptsLeft }]);
     }
 
@@ -611,7 +660,11 @@ const deliver = async (volunteerId, claimId, code) => {
         // 1: bundle
         updateItem(Bundle, { bundleId: claimDoc.bundleId }, { change: { inTransit: -claimDoc.qty, delivered: claimDoc.qty } }),
         // 2: need
-        updateItem(Need, { needId: claimDoc.needId }, { change: { qtyCommitted: -claimDoc.qty, qtyDelivered: claimDoc.qty } }),
+        updateItem(Need, { needId: claimDoc.needId }, {
+            change: { qtyCommitted: -claimDoc.qty, qtyDelivered: claimDoc.qty },
+            conditions: ["handoffCode = :code", "codeAttempts < :max"],
+            values: { ":code": code, ":max": LIMITS.HANDOFF_ATTEMPTS },
+        }),
         // 3: volunteer
         updateItem(User, { userId: volunteerId }, { change: { activeClaims: -1 } }),
         // 4: ledger
@@ -628,6 +681,7 @@ const deliver = async (volunteerId, claimId, code) => {
     ];
 
     await runTransaction(items, async (failed) => {
+        if (failed === 2) return new apiError(409, "Check the current code with the shelter", "CODE_CHANGED");
         if (failed === 0) {
             const fresh = await Claim.findById(claimId);
             if (fresh.pendingChange) {
@@ -940,6 +994,7 @@ export {
     expireClaim,
     pickup,
     deliver,
+    resetHandoff,
     changeNeed,
     resolveChange,
     confirmReturn,

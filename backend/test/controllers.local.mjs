@@ -325,3 +325,45 @@ test("New organizations pin their locations before posting, missed timers releas
     assert.equal(bundle.available, 3);
     assert.equal((await User.findById("v")).activeClaims, 0);
 });
+test("Only the owning shelter can replace a locked code and complete the same trip", async () => {
+    const stock = { itemType: "jacket", category: "kids", qty: 1 };
+    const { bundleId } = await api(p, "POST", "/bundles", stock, 201);
+    const { needId, handoffCode } = await api(s, "POST", "/needs", { ...stock, urgency: "HIGH" }, 201);
+    const { claimId } = await api(v, "POST", "/claims", { bundleId, needId, qty: 1 }, 201);
+    const trip = "/claims/" + claimId;
+    await api(v, "POST", trip + "/pickup", { counted: 1 });
+    const reset = "/needs/" + needId + "/reset-code";
+    await api(s, "POST", reset, {}, 409);
+    const wrong = handoffCode === "0000" ? "0001" : "0000";
+    for (let i = 1; i <= 5; i++) {
+        const error = await api(v, "POST", trip + "/deliver", { code: wrong }, 409);
+        assert.equal(error.code, i === 5 ? "CODE_LOCKED" : "WRONG_CODE");
+    }
+    const mine = async () => (await api(s, "GET", "/needs/mine")).find(n => n.needId === needId);
+    assert.equal((await mine()).codeLocked, true);
+    await api(v, "POST", trip + "/deliver", { code: handoffCode }, 409);
+    await api(v, "POST", reset, {}, 403);
+    await api("other:shelter", "POST", reset, {}, 404);
+    const { handoffCode: code } = await api(s, "POST", reset, {});
+    assert.match(code, /^\d{4}$/);
+    assert.notEqual(code, handoffCode);
+    assert.equal((await mine()).codeLocked, false);
+    await api(s, "POST", reset, {}, 409);
+    await api(v, "POST", trip + "/deliver", { code: handoffCode }, 409);
+    assert.equal((await api(v, "POST", trip + "/deliver", { code })).status, "DELIVERED");
+    assert.equal((await mine()).qtyDelivered, 1);
+});
+
+test("An idle volunteer receives one pickup alert at their saved home area without sharing live GPS", async () => {
+    const userId = "idle_alert";
+    await User.create({ userId, role: "volunteer", name: "Idle", email: "idle@example.test" });
+    const actor = userId + ":volunteer";
+    await api(actor, "PATCH", "/me", { homeLat: point.lat, homeLng: point.lng, travelKm: 5 });
+    const stock = { itemType: "blanket", category: "adult", qty: 3 };
+    const { needId } = await api(s, "POST", "/needs", { ...stock, urgency: "HIGH" }, 201);
+    await api(p, "POST", "/bundles", stock, 201);
+    await api(p, "POST", "/bundles", stock, 201);
+    const alerts = await api(actor, "GET", "/notifications?unread=1");
+    assert.equal(alerts.filter(row => row.type === "NEW_PICKUP" && row.needId === needId).length, 1);
+    assert.equal((await api(actor, "GET", "/me")).lastSeenAt, undefined);
+});

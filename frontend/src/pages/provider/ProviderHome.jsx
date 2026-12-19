@@ -23,7 +23,7 @@ function StockCheck() {
             <b>{ok ? t("stock.ok") : t("stock.error")}</b>{" "}
             {ok
                 ? t("stock.audit", { count: data.bundles })
-                : t("stock.broken", { count: data.broken?.length || 0 })}
+                : t("stock.broken", { broken: data.broken?.length || 0, mismatches: data.mismatches?.length || 0 })}
         </p>
     );
 }
@@ -34,6 +34,7 @@ export default function ProviderHome() {
     const places = usePlaces();
     const bundles = useLive(() => bundleService.mine());
     const list = bundles.data || [];
+    const sum = field => list.reduce((total, bundle) => total + (bundle[field] ?? 0), 0);
 
     const add = async (body) => {
         try {
@@ -53,6 +54,11 @@ export default function ProviderHome() {
             <div className="grid gap-8 md:grid-cols-[1fr_20rem]">
                 <section className="order-2 md:order-1">
                     <h2 className="font-display text-xl font-bold text-night">{t("provider.shelf")}</h2>
+                    {bundles.data && (
+                        <p className="mt-2 text-sm font-bold">
+                            {t("stock.mine", { delivered: sum("delivered"), moving: sum("inTransit"), available: sum("available") })}
+                        </p>
+                    )}
                     <div className="mt-4 space-y-3">
                         {bundles.loading && <p className="text-muted">{t("common.loading")}</p>}
                         {bundles.error && <p role="alert" className="text-madder">{errorText(bundles.error, t)} <button className="underline" onClick={bundles.reload}>{t("common.retry")}</button></p>}

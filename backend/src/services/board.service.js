@@ -79,15 +79,25 @@ const buildSuggestions = async (needs, bundles, volunteerAt, forecast) => {
     return suggestions;
 };
 
+// Pairs the volunteer can reach: you -> pickup and pickup -> shelter both within maxKm (road km as shown)
+const withinReach = (suggestion, maxKm) =>
+    suggestion.tripKm <= maxKm && (suggestion.toDonorKm === null || suggestion.toDonorKm <= maxKm);
+
 const buildBoard = async (user, at = {}) => {
     const needs = await Need.findOpen();
     const itemKeys = [...new Set(needs.map((need) => need.itemKey))];
     const bundles = (await Promise.all(itemKeys.map((itemKey) => Bundle.findAvailable(itemKey)))).flat();
 
+    const all = user.role === ROLES.VOLUNTEER
+        ? await buildSuggestions(needs, bundles, hasPoint(at) ? at : null, process.env.ENABLE_WEATHER === "false" ? undefined : tonightLow)
+        : [];
+    const suggestions = at.maxKm ? all.filter((suggestion) => withinReach(suggestion, at.maxKm)) : all;
+
     return {
         needs: needs.map((need) => need.toPublic()),
         bundles,
-        suggestions: user.role === ROLES.VOLUNTEER ? await buildSuggestions(needs, bundles, hasPoint(at) ? at : null, process.env.ENABLE_WEATHER === "false" ? undefined : tonightLow) : [],
+        suggestions,
+        tooFar: all.length - suggestions.length,
     };
 };
 

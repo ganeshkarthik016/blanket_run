@@ -43,6 +43,9 @@ const userSchema = new Schema(
         lastLng: { type: Number },
         lastSeenAt: { type: String },
 
+        // Volunteer only: the farthest they will go for each leg (to the pickup, and pickup to shelter). Empty = any
+        travelKm: { type: Number },
+
         activeClaims: {
             type: Number,
             default: 0,

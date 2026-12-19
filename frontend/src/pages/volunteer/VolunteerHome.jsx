@@ -3,7 +3,7 @@ import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
 import TripCard from "../../components/cards/TripCard.jsx";
 import SuggestionRow from "../../components/cards/SuggestionRow.jsx";
-import { boardService, claimService } from "../../services/index.js";
+import { boardService, claimService, meService } from "../../services/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useLive } from "../../hooks/useLive.js";
@@ -14,10 +14,19 @@ import conf from "../../conf/conf.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
 const ACTIVE = ["CLAIMED", "PICKED_UP", "RETURNING"];
+// How far a volunteer will go for each leg: to the pickup, and pickup to shelter (road km)
+const REACH = [
+    [2, "2 km"],
+    [5, "5 km"],
+    [10, "10 km"],
+    [20, "20 km"],
+    [null, "Any distance"],
+];
+
 const DONE_TEXT = { DELIVERED: "Delivered", CANCELLED: "Cancelled", EXPIRED: "Hold ran out", RETURNED: "Returned" };
 
 export default function VolunteerHome() {
-    const { user } = useAuth();
+    const { user, setUser } = useAuth();
     const toast = useToast();
     const places = usePlaces();
     const saved = user?.lastLat ? { lat: user.lastLat, lng: user.lastLng } : null;
@@ -27,10 +36,25 @@ export default function VolunteerHome() {
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
-    const board = useLive(() => boardService.get(position || undefined), { deps: [near?.lat, near?.lng] });
+    const maxKm = Number.isFinite(user?.travelKm) ? user.travelKm : null;
+    const board = useLive(() => boardService.get({ ...(position || {}), ...(maxKm && { maxKm }) }), {
+        deps: [near?.lat, near?.lng, maxKm],
+    });
     const claims = useLive(() => claimService.mine());
 
     const suggestions = board.data?.suggestions || [];
+    const tooFar = board.data?.tooFar || 0;
+
+    const setReach = async (km) => {
+        try {
+            const updated = await meService.update({ travelKm: km });
+            setUser((current) => ({ ...current, travelKm: updated.travelKm ?? null }));
+            setSelected(0);
+        } catch (error) {
+            toast(errorText(error), "error");
+        }
+    };
+    const widerReach = REACH.find(([km]) => km === null || (maxKm && km > maxKm))?.[0];
     const bundlesById = Object.fromEntries((board.data?.bundles || []).map((b) => [b.bundleId, b]));
     const needsById = Object.fromEntries((board.data?.needs || []).map((n) => [n.needId, n]));
     const myClaims = claims.data || [];
@@ -61,8 +85,8 @@ export default function VolunteerHome() {
     const points = [
         ...(position ? [{ id: "me", ...position, kind: "me", label: "You" }] : []),
         ...suggestions.flatMap((s, i) => [
-            { id: `b${i}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => setSelected(i) },
-            { id: `n${i}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => setSelected(i) },
+            { id: `b-${s.bundle.bundleId}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => setSelected(i) },
+            { id: `n-${s.need.needId}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => setSelected(i) },
         ]),
     ];
     const route = pick && [
@@ -93,10 +117,33 @@ export default function VolunteerHome() {
                     </p>
                 </div>
 
+                <fieldset className="mt-3 flex flex-wrap items-center gap-2">
+                    <legend className="mb-1 w-full text-sm font-bold text-muted">How far will you go?</legend>
+                    {REACH.map(([km, label]) => (
+                        <button
+                            key={label}
+                            type="button"
+                            aria-pressed={maxKm === km}
+                            onClick={() => setReach(km)}
+                            className={`min-h-10 rounded-full px-4 text-sm font-bold ring-1 ${
+                                maxKm === km ? "bg-night text-white ring-night" : "bg-white text-ink ring-line hover:bg-frost"
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                    <span className="w-full text-xs text-muted">Both trips count: you to the pickup, and the pickup to the shelter.</span>
+                </fieldset>
+
                 <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(24rem,.95fr)] lg:gap-6">
                     <div className="lg:sticky lg:top-4">
                         <div className="overflow-hidden rounded-2xl bg-white p-2 shadow-sm ring-1 ring-line">
-                            <PlacesMap points={points} route={route} className="h-64 sm:h-80 lg:h-[min(68vh,42rem)]" />
+                            <PlacesMap
+                                points={points}
+                                route={route}
+                                circle={position && maxKm ? { ...position, km: maxKm } : undefined}
+                                className="h-64 sm:h-80 lg:h-[min(68vh,42rem)]"
+                            />
                         </div>
                         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2 px-1 text-xs font-medium text-muted">
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-wool-dark" />Collection point</span>
@@ -108,9 +155,17 @@ export default function VolunteerHome() {
                     <div>
                         {board.loading && <p className="text-muted">Loading the board…</p>}
                         {board.error && <p className="font-bold text-madder">{errorText(board.error)}</p>}
-                        {!board.loading && !board.error && suggestions.length === 0 && (
+                        {!board.loading && !board.error && suggestions.length === 0 && tooFar === 0 && (
                             <p className="rounded-xl bg-white p-5 text-muted ring-1 ring-line">
                                 No pickups right now. Every open need is covered. You'll get a notification when a shelter asks for more.
+                            </p>
+                        )}
+                        {!board.loading && !board.error && tooFar > 0 && (
+                            <p className="mb-3 rounded-xl bg-white p-4 text-sm text-muted ring-1 ring-line">
+                                {tooFar} {tooFar === 1 ? "pickup is" : "pickups are"} farther than {maxKm} km.{" "}
+                                <button className="font-bold text-night underline" onClick={() => setReach(widerReach)}>
+                                    {widerReach ? `Show up to ${widerReach} km` : "Show all"}
+                                </button>
                             </p>
                         )}
                         {suggestions.length > 0 && (

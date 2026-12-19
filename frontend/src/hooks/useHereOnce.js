@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 const REFRESH_MS = 5 * 60 * 1000;
 
 // Reads the phone's position once (and again every 5 min) only to sort and filter the board.
-// It is never uploaded or stored: the board request sends it as a query parameter and forgets it.
+// The board request includes coordinates for routing, without updating the live delivery location.
 // Live tracking during a delivery is separate (useMyLocation) and stays delivery-only.
 export function useHereOnce(enabled = true) {
     const [position, setPosition] = useState(null);
@@ -28,7 +28,12 @@ export function useHereOnce(enabled = true) {
                 setAccuracy(Number.isFinite(coords.accuracy) ? Math.round(coords.accuracy) : null);
                 setStatus("on");
             },
-            (error) => active && setStatus(error?.code === 1 ? "denied" : "unavailable"),
+            (error) => {
+                if (!active) return;
+                setPosition(null);
+                setAccuracy(null);
+                setStatus(error?.code === 1 ? "denied" : "unavailable");
+            },
             // High accuracy uses real GPS on phones; laptops can only guess from Wi-Fi (often off by 1 km or more)
             { enableHighAccuracy: true, maximumAge: 60_000, timeout: 20000 },
         );

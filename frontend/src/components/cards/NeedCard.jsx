@@ -50,7 +50,16 @@ export default function NeedCard({ need, places, onChange }) {
 
             <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
                 <h3 className="text-xl font-bold">{itemLabel(need, need.qtyNeeded, t)}</h3>
-                {!closed && (
+                {!closed && need.codeLocked && (
+                    <div className="text-right">
+                        <p className="text-sm font-bold text-madder">{t("need.locked")}</p>
+                        <Button type="button" busy={busy === "reset"} disabled={!!busy}
+                            onClick={() => run("reset", () => needService.resetCode(need.needId), t("need.replaced"))}>
+                            {t("need.replace")}
+                        </Button>
+                    </div>
+                )}
+                {!closed && !need.codeLocked && (
                     <p className="text-right">
                         <span className="block text-sm text-muted">{t("trip.code")}</span>
                         <span className="font-display text-3xl font-extrabold tracking-[0.15em]">{need.handoffCode}</span>

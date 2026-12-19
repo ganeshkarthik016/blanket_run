@@ -225,7 +225,18 @@ const routes = [
     ],
 
     ["GET", "/needs/:id/claims", ({ params }) => db.claims.filter((c) => c.needId === params.id).reverse()],
-    ["GET", "/needs/mine", ({ me }) => db.needs.filter((n) => n.shelterId === me.userId).reverse()],
+    ["GET", "/needs/mine", ({ me }) => db.needs.filter((n) => n.shelterId === me.userId)
+        .map(n => ({ ...n, codeLocked: n.codeAttempts >= 5 })).reverse()],
+    ["POST", "/needs/:id/reset-code", ({ me, params }) => {
+        const need = find(db.needs, "needId", params.id);
+        if (need.shelterId !== me.userId) throw new MockError(404, "Need not found", "NOT_FOUND");
+        if (need.codeAttempts < 5 || !["OPEN", "COVERED"].includes(need.status)) {
+            throw new MockError(409, "Check current code", "CODE_CHANGED");
+        }
+        need.handoffCode = String((Number(need.handoffCode) + 1) % 10000).padStart(4, "0");
+        need.codeAttempts = 0;
+        return { handoffCode: need.handoffCode };
+    }],
     [
         "POST",
         "/needs",
@@ -413,6 +424,7 @@ const routes = [
             if (need.codeAttempts >= 5) throw new MockError(409, "Ask the shelter to confirm", "CODE_LOCKED");
             if (body.code !== need.handoffCode) {
                 need.codeAttempts += 1;
+                if (need.codeAttempts >= 5) throw new MockError(409, "Ask for a new code", "CODE_LOCKED");
                 throw new MockError(409, "Wrong code", "WRONG_CODE", [{ attemptsLeft: 5 - need.codeAttempts }]);
             }
             move(find(db.bundles, "bundleId", claim.bundleId), "inTransit", "delivered", claim.qty, {

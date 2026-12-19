@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -35,7 +36,7 @@ describe("volunteer location lifecycle", () => {
         expect(result.current.status).toBe("off");
     });
 
-    it("starts tracking for PICKED_UP only and handles multiple deliveries", () => {
+    it("starts tracking for PICKED_UP only and handles multiple deliveries", async () => {
         const claimed = [{ status: "CLAIMED" }];
         const pickedUp = [{ status: "PICKED_UP" }];
         const two = [{ status: "PICKED_UP" }, { status: "PICKED_UP" }];
@@ -46,7 +47,7 @@ describe("volunteer location lifecycle", () => {
 
         const { result, rerender } = renderHook(({ claims }) => useMyLocation(null, hasActiveDelivery(claims)), { initialProps: { claims: two } });
         expect(geolocation.watchPosition).toHaveBeenCalledOnce();
-        act(() => success({ coords: { latitude: 12.97, longitude: 77.59 } }));
+        await act(async () => success({ coords: { latitude: 12.97, longitude: 77.59 } }));
         expect(result.current.status).toBe("on");
         expect(meService.sendLocation).toHaveBeenCalledWith(12.97, 77.59, expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
@@ -71,6 +72,24 @@ describe("volunteer location lifecycle", () => {
         expect(result.current.status).toBe("off");
         act(() => success({ coords: { latitude: 13, longitude: 78 } }));
         expect(meService.sendLocation).toHaveBeenCalledOnce();
+    });
+
+    it("refreshes a stationary fix, reports a failed upload and stops retries on delivery", async () => {
+        vi.useFakeTimers();
+        const fix = { coords: { latitude: 12.97, longitude: 77.59 } };
+        geolocation.getCurrentPosition = vi.fn(ok => ok(fix));
+        meService.sendLocation.mockRejectedValueOnce(new Error("offline"));
+        const { result, rerender } = renderHook(enabled => useMyLocation(null, enabled), { initialProps: true });
+        await act(async () => success(fix));
+        expect(result.current.status).toBe("uploadFailed");
+        await act(async () => vi.advanceTimersByTimeAsync(20000));
+        expect(result.current.status).toBe("on");
+        await act(async () => vi.advanceTimersByTimeAsync(20000));
+        expect(meService.sendLocation).toHaveBeenCalledTimes(3);
+        rerender(false);
+        await act(async () => vi.advanceTimersByTimeAsync(60000));
+        expect(geolocation.getCurrentPosition).toHaveBeenCalledTimes(2);
+        expect(result.current.position).toBeNull();
     });
 
     it("clears a healthy watcher on unmount", () => {

@@ -27,6 +27,7 @@ export const bundleService = {
 export const needService = {
     mine: () => api.get("/needs/mine"),
     create: (body) => api.post("/needs", body),
+    resetCode: (id) => api.post(`/needs/${id}/reset-code`, {}),
     update: (id, body) => api.patch(`/needs/${id}`, body),
     cancel: (id) => api.delete(`/needs/${id}`),
     claims: (id) => api.get(`/needs/${id}/claims`),

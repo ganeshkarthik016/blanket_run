@@ -13,7 +13,7 @@ export default function ShelterHome() {
     const { t } = useLanguage();
     const toast = useToast();
     const places = usePlaces();
-    const needs = useLive(() => needService.mine());
+    const needs = useLive(() => needService.mine(), { onlinePollMs: 30000 });
 
     const list = needs.data || [];
     const open = list.filter((n) => n.status === "OPEN" || n.status === "COVERED");

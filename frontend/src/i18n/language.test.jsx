@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { boardService, needService } from "../services/index.js";
 import App from "../App.jsx";
 import { getCookie, removeCookie, setCookie } from "../auth/cookies.js";
 import { setDevUser } from "../auth/session.js";
@@ -13,6 +14,7 @@ vi.mock("../components/map/PlacesMap.jsx", () => ({ default: () => null }));
 
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     setDevUser("");
     removeCookie("br-language");
     localStorage.clear();
@@ -93,4 +95,35 @@ it.each([
     await text(button);
     await text("बड़ों के लिए");
     if (role === "shelter") await text("4821");
+});
+
+it("distinguishes my stock from shared totals and explains a claim-only mismatch", async () => {
+    vi.spyOn(boardService, "integrity").mockResolvedValue({
+        ok: false, totals: { delivered: 8, inTransit: 5, available: 99 },
+        broken: [], mismatches: [{ needId: "n" }],
+    });
+    open("provider", "prov_1", "provider");
+    await text(/^Your collection point ·/);
+    await text(/^All collection points .*99 available/);
+    await text(/Claim mismatches: 1/);
+    await click("हिंदी");
+    await text(/^आपका संग्रह केंद्र ·/);
+    await text(/^सभी संग्रह केंद्र .*99 उपलब्ध/);
+});
+
+it("hides a locked handoff code and shows the shelter its replacement", async () => {
+    const need = { needId: "locked", status: "COVERED", itemType: "blanket", category: "adult",
+        qtyOpen: 0, qtyNeeded: 2, qtyDelivered: 0, qtyCommitted: 2, urgency: "HIGH" };
+    let locked = true;
+    vi.spyOn(needService, "mine").mockImplementation(async () => [
+        { ...need, codeLocked: locked, handoffCode: locked ? "8787" : "0032" },
+    ]);
+    vi.spyOn(needService, "resetCode").mockImplementation(async () => { locked = false; });
+    open("shelter", "shel_1", "shelter");
+    await text("Code locked");
+    expect(screen.queryByText("8787")).toBeNull();
+    await click("हिंदी");
+    await click("नया कोड बनाएँ");
+    await text("0032");
+    expect(needService.resetCode).toHaveBeenCalledWith("locked");
 });

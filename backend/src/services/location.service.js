@@ -103,14 +103,18 @@ const saveLocation = async (userId, lat, lng) => {
     const location = { lat, lng, at };
     // Events are invalidations only; viewers must fetch the status-authorized
     // tracking endpoint, so a delayed WebSocket message cannot disclose coordinates.
-    const currentClaims = await Claim.find({ volunteerId: userId, status: CLAIM_STATUS.PICKED_UP });
-    await Promise.all(currentClaims.map(async ({ claimId, shelterId, providerId }) => {
-        try {
-            await pushToUsers([shelterId, providerId], { type: "location", claimId });
-        } catch (error) {
-            console.error("[location] push failed", claimId, error.name);
-        }
-    }));
+    try {
+        const currentClaims = await Claim.find({ volunteerId: userId, status: CLAIM_STATUS.PICKED_UP });
+        await Promise.all(currentClaims.map(async ({ claimId, shelterId, providerId }) => {
+            try {
+                await pushToUsers([shelterId, providerId], { type: "location", claimId });
+            } catch (error) {
+                console.error("[location] push failed", claimId, error.name);
+            }
+        }));
+    } catch (error) {
+        console.error("[location] Could not refresh trip viewers", error.name);
+    }
     return location;
 };
 

@@ -43,6 +43,16 @@ describe("useHereOnce", () => {
         expect(result.current.position).toBeNull();
     });
 
+    it("drops the old fix on permission denial and lets the volunteer retry", () => {
+        const { result } = renderHook(() => useHereOnce(true));
+        geolocation.getCurrentPosition.mockImplementationOnce((ok, fail) => fail({ code: 1 }));
+        act(() => result.current.retry());
+        expect(result.current.position).toBeNull();
+        act(() => result.current.retry());
+        expect(result.current.status).toBe("on");
+        expect(meService.sendLocation).not.toHaveBeenCalled();
+    });
+
     it("refreshes every 5 minutes", () => {
         vi.useFakeTimers();
         renderHook(() => useHereOnce(true));

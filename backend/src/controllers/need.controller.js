@@ -3,11 +3,13 @@ import { Claim } from "../models/claim.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { apiError } from "../utils/apiError.js";
 import { apiResponse } from "../utils/apiResponse.js";
-import { createNeed, changeNeed } from "../services/stock.service.js";
+import { LIMITS } from "../constants.js";
+import { createNeed, changeNeed, resetHandoff } from "../services/stock.service.js";
 
 const getMyNeeds = asyncHandler(async (req, res) => {
     const needs = await Need.find({ shelterId: req.user.userId }, { sort: "desc" });
 
+    for (const need of needs) need.codeLocked = need.codeAttempts >= LIMITS.HANDOFF_ATTEMPTS;
     return res.status(200).json(new apiResponse(200, needs, "Needs fetched"));
 });
 
@@ -49,4 +51,9 @@ const getNeedClaims = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, claims, "Claims fetched"));
 });
 
-export { getMyNeeds, postNeed, updateNeed, cancelNeed, getNeedClaims };
+const resetNeedCode = asyncHandler(async (req, res) => {
+    const result = await resetHandoff(req.user.userId, req.params.needId);
+    return res.status(200).json(new apiResponse(200, result, "Handoff code replaced"));
+});
+
+export { resetNeedCode, getMyNeeds, postNeed, updateNeed, cancelNeed, getNeedClaims };

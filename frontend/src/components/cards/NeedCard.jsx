@@ -1,3 +1,4 @@
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import LiveTrip from "./LiveTrip.jsx";
 import { needService } from "../../services/index.js";
@@ -10,11 +11,12 @@ import StockStripe from "../ui/StockStripe.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import Button from "../ui/Button.jsx";
 
-const STATUS_TEXT = { OPEN: "Looking for volunteers", COVERED: "Fully claimed", FULFILLED: "All delivered", CANCELLED: "Cancelled" };
-const TRIP_TEXT = { CLAIMED: "Going to pick up", PICKED_UP: "On the way", DELIVERED: "Delivered" };
+const STATUS_TEXT = { OPEN: "need.looking", COVERED: "need.covered", FULFILLED: "need.fulfilled", CANCELLED: "status.cancelled" };
+const TRIP_TEXT = { CLAIMED: "need.going", PICKED_UP: "need.coming", DELIVERED: "status.delivered" };
 
 // One need on the shelter's page, with its handoff code and the trips coming to it
 export default function NeedCard({ need, places, onChange }) {
+    const { t } = useLanguage();
     const toast = useToast();
     const [editing, setEditing] = useState(false);
     const [qty, setQty] = useState(need.qtyNeeded);
@@ -31,7 +33,7 @@ export default function NeedCard({ need, places, onChange }) {
             toast(done);
             setEditing(false);
         } catch (error) {
-            toast(errorText(error), "error");
+            toast(errorText(error, t), "error");
         } finally {
             setBusy("");
             onChange();
@@ -43,14 +45,14 @@ export default function NeedCard({ need, places, onChange }) {
         <article className={`rounded-xl bg-white p-4 ring-1 ring-line ${closed ? "opacity-70" : ""}`}>
             <div className="flex flex-wrap items-center gap-2">
                 <Urgency level={need.urgency} />
-                <span className="text-sm text-muted">{STATUS_TEXT[need.status]}</span>
+                <span className="text-sm text-muted">{t(STATUS_TEXT[need.status])}</span>
             </div>
 
             <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-                <h3 className="text-xl font-bold">{itemLabel(need, need.qtyNeeded)}</h3>
+                <h3 className="text-xl font-bold">{itemLabel(need, need.qtyNeeded, t)}</h3>
                 {!closed && (
                     <p className="text-right">
-                        <span className="block text-sm text-muted">Handoff code</span>
+                        <span className="block text-sm text-muted">{t("trip.code")}</span>
                         <span className="font-display text-3xl font-extrabold tracking-[0.15em]">{need.handoffCode}</span>
                     </p>
                 )}
@@ -64,7 +66,7 @@ export default function NeedCard({ need, places, onChange }) {
                 <ul className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
                     {incoming.map((c) => (
                         <li key={c.claimId}>
-                            <b>{c.qty}</b> from {placeName(places, c.providerId)}: {TRIP_TEXT[c.status]}
+                            <b>{c.qty}</b> {t("need.from", { place: placeName(places, c.providerId) })}: {t(TRIP_TEXT[c.status])}
                             {c.status === "PICKED_UP" && <LiveTrip claim={c} shelter={need} />}
                         </li>
                     ))}
@@ -74,23 +76,23 @@ export default function NeedCard({ need, places, onChange }) {
             {!closed && !editing && (
                 <div className="mt-4 flex flex-wrap gap-2">
                     <Button tone="quiet" onClick={() => setEditing(true)}>
-                        Change amount
+                        {t("need.change")}
                     </Button>
                     {need.urgency !== "URGENT" && (
-                        <Button tone="quiet" busy={busy === "urgent"} onClick={() => run("urgent", () => needService.update(need.needId, { urgency: "URGENT" }), "Marked urgent")}>
-                            Mark urgent
+                        <Button tone="quiet" busy={busy === "urgent"} onClick={() => run("urgent", () => needService.update(need.needId, { urgency: "URGENT" }), t("need.marked"))}>
+                            {t("need.mark")}
                         </Button>
                     )}
                     <Button
                         tone="danger"
                         busy={busy === "cancel"}
                         onClick={() => {
-                            if (confirm("Cancel this need? Volunteers on the way will be asked to reroute or bring items back.")) {
-                                run("cancel", () => needService.cancel(need.needId), "Need cancelled");
+                            if (confirm(t("need.confirm"))) {
+                                run("cancel", () => needService.cancel(need.needId), t("need.cancelled"));
                             }
                         }}
                     >
-                        Cancel need
+                        {t("need.cancel")}
                     </Button>
                 </div>
             )}
@@ -98,18 +100,18 @@ export default function NeedCard({ need, places, onChange }) {
             {editing && (
                 <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg bg-frost p-3">
                     <div>
-                        <p className="mb-1 text-sm text-muted">We need in total</p>
-                        <Stepper value={qty} onChange={setQty} min={Math.max(need.qtyDelivered, 0)} max={10000} label="New amount" />
+                        <p className="mb-1 text-sm text-muted">{t("need.total")}</p>
+                        <Stepper value={qty} onChange={setQty} min={Math.max(need.qtyDelivered, 0)} max={10000} label={t("need.amount")} />
                     </div>
-                    <Button busy={busy === "save"} onClick={() => run("save", () => needService.update(need.needId, { qty }), `Now asking for ${qty}`)}>
-                        Save
+                    <Button busy={busy === "save"} onClick={() => run("save", () => needService.update(need.needId, { qty }), t("need.updated", { qty }))}>
+                        {t("need.save")}
                     </Button>
                     <Button tone="quiet" onClick={() => setEditing(false)}>
-                        Keep {need.qtyNeeded}
+                        {t("need.keep", { qty: need.qtyNeeded })}
                     </Button>
                     {qty < need.qtyCommitted + need.qtyDelivered && (
                         <p className="w-full text-sm text-muted">
-                            {need.qtyCommitted + need.qtyDelivered - qty} are already claimed. Trips not picked up yet get smaller first; anyone already on the road is asked to reroute or bring the extra back.
+                            {t("need.warning", { qty: need.qtyCommitted + need.qtyDelivered - qty })}
                         </p>
                     )}
                 </div>

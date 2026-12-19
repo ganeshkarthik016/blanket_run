@@ -1,4 +1,5 @@
 import { MapContainer, TileLayer, Circle, CircleMarker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useEffect } from "react";
 
 // Collection points are drawn as big dots and shelters as smaller dots on top,
@@ -13,7 +14,18 @@ const KIND = {
 // Fit the view to the places on the map. Only re-fits when `fitKey` changes, so a moving "me" dot
 // or a click on the map doesn't keep yanking the view around.
 function Fit({ points, fitKey }) {
+    const { t } = useLanguage();
     const map = useMap();
+    useEffect(() => {
+        const controls = map.zoomControl?.getContainer();
+        for (const direction of ["in", "out"]) {
+            const button = controls?.querySelector(".leaflet-control-zoom-" + direction);
+            if (button) {
+                button.title = t("map." + direction);
+                button.setAttribute("aria-label", button.title);
+            }
+        }
+    }, [map, t]);
     // "me" counts once (when it first appears), not every time it moves
     const key = fitKey ?? points.map((p) => (p.kind === "me" ? "me" : p.id)).join("|");
 

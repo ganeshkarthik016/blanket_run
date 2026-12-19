@@ -87,12 +87,16 @@ Buckets change **only** inside `services/stock.service.js`, and every change is 
 | bundleId, needId, volunteerId | S | |
 | providerId, shelterId | S | copied in, so notifications need no extra reads |
 | qty | N | |
-| status | S | CLAIMED, PICKED_UP, DELIVERED, CANCELLED, EXPIRED, RETURNING, RETURNED |
+| status | S | CLAIMED, PICKED_UP, DELIVERED, CANCELLED, EXPIRED, RETURNING, RETURNED, NOT_DELIVERED |
 | claimExpiresAt | N | epoch ms |
 | scheduleName | S | EventBridge Scheduler timer to delete |
 | pickedUpAt, deliveredAt | S | |
 | parentClaimId | S | set on reroute / return children |
 | pendingChange | M | `{dropHere, surplus}` when a need is cut after pickup |
+| pickupCode | S | 4 digits the collection point reads to the volunteer at pickup. Never sent to volunteers or shelters |
+| pickupAttempts | N | wrong pickup codes so far; 5 locks it until the collection point makes a new one |
+| deliverBy | N | epoch ms, set at pickup (2 h, 5 min in demo mode). After it the trip is overdue and can be reported |
+| reportedBy | S | who reported an overdue trip as not delivered |
 | createdAt | S | |
 
 ### StockMovements: append-only ledger
@@ -147,9 +151,10 @@ Attributes: `userId, role, connectedAt`.
 | addStock | put | | | | put |
 | claim | available -> reserved | qtyCommitted +, qtyOpen - | put CLAIMED | activeClaims + | put |
 | cancel / expire | reserved -> available | qtyCommitted -, qtyOpen + | -> CANCELLED / EXPIRED | activeClaims - | put |
-| pickup | reserved -> inTransit (+ shortfall -> adjusted) | shortfall back to qtyOpen | -> PICKED_UP | | put |
+| pickup (needs the pickup code) | reserved -> inTransit (+ shortfall -> adjusted) | shortfall back to qtyOpen | -> PICKED_UP, sets deliverBy | | put |
 | deliver | inTransit -> delivered | qtyCommitted -, qtyDelivered + | -> DELIVERED | activeClaims - | put |
 | lower need (unpicked) | reserved -> available | qtyCommitted - | shrink / CANCELLED | | put |
 | reroute | (stays inTransit) | old -, new + | shrink + put child | | put |
 | return confirmed | inTransit -> available | | -> RETURNED | | put |
 | adjust | available -> adjusted | | | | put |
+| report not delivered (overdue only) | inTransit -> adjusted | qtyCommitted - (delivery only, request reopens) | -> NOT_DELIVERED | activeClaims -, missedTrips + | put |

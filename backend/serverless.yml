@@ -97,6 +97,10 @@ functions:
       - httpApi:
           method: GET
           path: /health
+      # Public impact page: counts only, no login
+      - httpApi:
+          method: GET
+          path: /api/v1/stats
       # Browsers send the preflight before they send the Cognito token.
       - httpApi:
           method: OPTIONS

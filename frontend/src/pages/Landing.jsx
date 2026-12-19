@@ -15,6 +15,7 @@ export default function Landing() {
                     Blanket Run
                 </Link>
                 <nav aria-label="Main navigation" className="flex items-center gap-3">
+                    <Link to="/impact" className="rounded-lg px-3 py-2 text-sm font-bold text-night hover:bg-white">Our impact</Link>
                     <Link to="/login" className="rounded-lg px-3 py-2 text-sm font-bold text-night hover:bg-white">Sign in</Link>
                     <Link to="/register" className="hidden min-h-11 items-center justify-center rounded-lg bg-night px-4 text-sm font-bold text-white hover:bg-night-soft sm:inline-flex">Join the community</Link>
                     <Link to="/register" className="rounded-lg bg-wool px-3 py-2 text-sm font-bold text-night sm:hidden">Join</Link>

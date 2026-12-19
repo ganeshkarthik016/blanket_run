@@ -35,6 +35,7 @@ export default function AppShell({ children }) {
                             Dashboard
                         </NavLink>
                         <NavLink to="/location" className={({ isActive }) => `shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${isActive ? "bg-white/15 text-white" : "text-white/65 hover:bg-night-soft hover:text-white"}`}>{user?.role === "volunteer" ? "Home area" : "Location"}</NavLink>
+                        <NavLink to="/impact" className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">Impact</NavLink>
                         {conf.demoMode && <NavLink to={onRace ? `/${user?.role}` : "/race"} className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">{onRace ? "Back to dashboard" : "Race test"}</NavLink>}
                     </nav>
                 </div>

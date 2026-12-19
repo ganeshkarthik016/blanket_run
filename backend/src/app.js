@@ -15,6 +15,7 @@ import notificationRouter from "./routes/notification.route.js";
 import placeRouter from "./routes/place.route.js";
 import demoRouter from "./routes/demo.route.js";
 import authRouter from "./routes/auth.route.js";
+import statsRouter from "./routes/stats.route.js";
 
 const app = express();
 
@@ -30,6 +31,9 @@ app.get("/health", (req, res) => {
 
 // Local testing only: register / login and get a token. On AWS, Cognito does this.
 if (IS_LOCAL) app.use("/api/v1/auth", authRouter);
+
+// Public impact numbers (counts only). Also public in serverless.yml, without the Cognito authorizer.
+app.use("/api/v1/stats", statsRouter);
 
 app.use("/api/v1", verifyUser);
 app.use("/api/v1/me", userRouter);

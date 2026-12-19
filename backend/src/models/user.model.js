@@ -43,7 +43,7 @@ const userSchema = new Schema(
         lastLng: { type: Number },
         lastSeenAt: { type: String },
 
-        // Volunteer only: the farthest they will go for each leg (to the pickup, and pickup to shelter). Empty = any
+        // Volunteer preference: maximum straight-line Haversine distance from their location to a pickup. Empty = any.
         travelKm: { type: Number },
 
         activeClaims: {

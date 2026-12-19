@@ -23,8 +23,11 @@ const km = (a, b) => {
     const h =
         Math.sin(toRad(b.lat - a.lat) / 2) ** 2 +
         Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(toRad(b.lng - a.lng) / 2) ** 2;
-    return 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.4;
+    return 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, h))) * 1.4;
 };
+const validPoint = (point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lng)
+    && point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180;
+const straightKm = (a, b) => km(a, b) / 1.4;
 
 const toPublic = (need) => {
     // eslint-disable-next-line no-unused-vars
@@ -131,7 +134,9 @@ const routes = [
         ({ me, query }) => {
             const open = db.needs.filter((n) => n.status === "OPEN");
             const free = db.bundles.filter((b) => b.available > 0);
-            const at = query.lat ? { lat: Number(query.lat), lng: Number(query.lng) } : null;
+            const at = query.lat !== undefined && query.lng !== undefined
+                ? { lat: Number(query.lat), lng: Number(query.lng) }
+                : null;
             const suggestions =
                 me.role !== "volunteer"
                     ? []
@@ -155,8 +160,8 @@ const routes = [
                                   a.tripKm + (a.toDonorKm ?? 0) - (b.tripKm + (b.toDonorKm ?? 0)),
                           );
             const maxKm = Number(query.maxKm) || 0;
-            const reach = maxKm
-                ? suggestions.filter((x) => x.tripKm <= maxKm && (x.toDonorKm === null || x.toDonorKm <= maxKm))
+            const reach = maxKm && validPoint(at)
+                ? suggestions.filter((x) => validPoint(x.bundle) && straightKm(at, x.bundle) <= maxKm)
                 : suggestions;
             return { needs: open.map(toPublic), bundles: free, suggestions: reach, tooFar: suggestions.length - reach.length };
         },

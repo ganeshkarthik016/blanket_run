@@ -13,7 +13,7 @@ import { itemLabel, errorText } from "../../utils/format.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
 const ACTIVE = ["CLAIMED", "PICKED_UP", "RETURNING"];
-// How far a volunteer will go for each leg: to the pickup, and pickup to shelter (road km)
+// The saved preference is the straight-line radius from a volunteer's location to a pickup.
 const REACH = [
     [2, "2 km"],
     [5, "5 km"],
@@ -23,6 +23,9 @@ const REACH = [
 ];
 
 const DONE_TEXT = { DELIVERED: "Delivered", CANCELLED: "Cancelled", EXPIRED: "Hold ran out", RETURNED: "Returned" };
+
+const hasCoordinates = (point) => point && Number.isFinite(point.lat) && Number.isFinite(point.lng)
+    && point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180;
 
 export default function VolunteerHome() {
     const { user, setUser } = useAuth();
@@ -39,15 +42,18 @@ export default function VolunteerHome() {
     const myClaims = claims.data || [];
     const trackingActive = hasActiveDelivery(myClaims);
     const { position, status, retry: retryLocation } = useMyLocation(saved, trackingActive, user?.userId);
+    const locationAvailable = hasCoordinates(position);
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
-    const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
+    const near = locationAvailable ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
     const maxKm = Number.isFinite(user?.travelKm) ? user.travelKm : null;
-    const board = useLive(() => boardService.get({ ...(position || {}), ...(maxKm && { maxKm }) }), {
+    const board = useLive(() => boardService.get({ ...(locationAvailable ? position : {}), ...(maxKm !== null && { maxKm }) }), {
         deps: [near?.lat, near?.lng, maxKm],
     });
 
-    const suggestions = board.data?.suggestions || [];
+    const allSuggestions = board.data?.suggestions || [];
+    const suggestions = allSuggestions.filter((suggestion) =>
+        hasCoordinates(suggestion?.bundle) && hasCoordinates(suggestion?.need));
     const tooFar = board.data?.tooFar || 0;
 
     const setReach = async (km) => {
@@ -87,14 +93,14 @@ export default function VolunteerHome() {
 
     const pick = suggestions[selected] || suggestions[0];
     const points = [
-        ...(position ? [{ id: "me", ...position, kind: "me", label: "You" }] : []),
+        ...(locationAvailable ? [{ id: "me", ...position, kind: "me", label: "You" }] : []),
         ...suggestions.flatMap((s, i) => [
             { id: `b-${s.bundle.bundleId}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => setSelected(i) },
             { id: `n-${s.need.needId}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => setSelected(i) },
         ]),
     ];
     const route = pick && [
-        ...(position ? [[position.lat, position.lng]] : []),
+        ...(locationAvailable ? [[position.lat, position.lng]] : []),
         [pick.bundle.lat, pick.bundle.lng],
         [pick.need.lat, pick.need.lng],
     ];
@@ -117,7 +123,7 @@ export default function VolunteerHome() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-display text-xl font-bold text-night">Available nearby</h2>
                     <p className="text-sm text-muted">
-                        {status === "on" ? "Using your live location" : position ? "Using your last saved location" : "Turn on location to sort by distance"}
+                        {status === "on" && locationAvailable ? "Using your live location" : locationAvailable ? "Using your last saved location" : "Turn on location to sort by distance"}
                         {trackingActive && ["denied", "unavailable"].includes(status) && (
                             <button type="button" className="ml-2 font-bold underline" onClick={retryLocation}>
                                 Retry location
@@ -141,7 +147,8 @@ export default function VolunteerHome() {
                             {label}
                         </button>
                     ))}
-                    <span className="w-full text-xs text-muted">Both trips count: you to the pickup, and the pickup to the shelter.</span>
+                    <span className="w-full text-xs text-muted">Distance is measured from your location to the pickup. The pickup-to-shelter leg does not affect this filter.</span>
+                    {!locationAvailable && <span className="w-full text-xs text-muted">Enable location to apply this preference to nearby pickups.</span>}
                 </fieldset>
 
                 <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(24rem,.95fr)] lg:gap-6">
@@ -150,14 +157,14 @@ export default function VolunteerHome() {
                             <PlacesMap
                                 points={points}
                                 route={route}
-                                circle={position && maxKm ? { ...position, km: maxKm } : undefined}
+                                circle={locationAvailable && maxKm ? { ...position, km: maxKm } : undefined}
                                 className="h-64 sm:h-80 lg:h-[min(68vh,42rem)]"
                             />
                         </div>
                         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2 px-1 text-xs font-medium text-muted">
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-wool-dark" />Collection point</span>
                             <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-madder" />Shelter</span>
-                            {position && <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-night" />You</span>}
+                            {locationAvailable && <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-night" />You</span>}
                         </p>
                     </div>
 
@@ -166,7 +173,9 @@ export default function VolunteerHome() {
                         {board.error && <p className="font-bold text-madder">{errorText(board.error)}</p>}
                         {!board.loading && !board.error && suggestions.length === 0 && tooFar === 0 && (
                             <p className="rounded-xl bg-white p-5 text-muted ring-1 ring-line">
-                                No pickups right now. Every open need is covered. You'll get a notification when a shelter asks for more.
+                                {allSuggestions.length > 0
+                                    ? "No pickups with valid location data are available."
+                                    : "No pickups right now. Every open need is covered. You'll get a notification when a shelter asks for more."}
                             </p>
                         )}
                         {!board.loading && !board.error && tooFar > 0 && (

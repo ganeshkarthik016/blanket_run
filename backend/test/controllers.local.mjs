@@ -134,6 +134,24 @@ test("Pickup alerts are unique per volunteer and need in both creation orders", 
     assert.deepEqual((await Need.findById(second.needId)).notifiedVolunteerIds.sort(), ["v", "v2"]);
 });
 
+test("travelKm notification preference uses volunteer-to-pickup distance, not shelter distance", async () => {
+    const userId = "travel_pref_vol";
+    const providerId = "travel_pref_provider";
+    const shelterId = "travel_pref_shelter";
+    await User.create({ userId, role: "volunteer", name: "Near pickup", email: "travel-vol@example.test", travelKm: 2 });
+    await User.saveLocation(userId, point.lat, point.lng);
+    await User.create({ userId: providerId, role: "provider", name: "Provider", email: "travel-provider@example.test", ...point });
+    await User.create({ userId: shelterId, role: "shelter", name: "Far shelter", email: "travel-shelter@example.test",
+        lat: point.lat + 0.2, lng: point.lng });
+
+    const stock = { itemType: "jacket", category: "kids", qty: 1 };
+    const { bundleId } = await api(providerId + ":provider", "POST", "/bundles", stock, 201);
+    const { needId } = await api(shelterId + ":shelter", "POST", "/needs", { ...stock, urgency: "HIGH" }, 201);
+    const alerts = (await Notification.findForUser(userId)).filter((row) => row.type === "NEW_PICKUP" && row.needId === needId);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].bundleId, bundleId);
+});
+
 test("Only pickup participants receive volunteer locations during transit", async t => {
     const volunteer = "vol_1:volunteer";
     for (const identity of [volunteer, "shel_1:shelter", "prov_1:provider"]) {

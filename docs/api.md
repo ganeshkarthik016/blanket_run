@@ -175,6 +175,7 @@ Fields with no value may be missing instead of `null`. Treat both the same.
 ```
 
 `maxQty` = the most this volunteer can claim (stepper max). `toDonorKm` is `null` when the volunteer's location is unknown.
+`toDonorKm` remains the estimated travel distance shown on the card; the saved `travelKm` filter uses straight-line Haversine distance from the volunteer to the pickup.
 
 ### Notification
 
@@ -222,14 +223,14 @@ Fields with no value may be missing instead of `null`. Treat both the same.
 | | |
 |---|---|
 | `GET /me` | All roles. **200** `data`: User. **404** `NOT_FOUND` if the profile isn't created yet |
-| `PATCH /me` | All roles. Body (any subset): `{ "name", "phone", "lat", "lng", "homeLat", "homeLng" }`. **200** `data`: User |
+| `PATCH /me` | All roles. Body (any subset): `{ "name", "phone", "lat", "lng", "homeLat", "homeLng", "travelKm" }`. `travelKm` is the volunteer's maximum straight-line Haversine radius from their location to a pickup; `null` means any distance. **200** `data`: User |
 | `POST /me/location` | Volunteer with at least one `PICKED_UP` claim. Body `{ "lat": 23.17, "lng": 79.94 }`. **200** `data`: `{ "lat", "lng", "at" }`; **409** `LOCATION_NOT_ACTIVE` if no picked-up delivery remains. The frontend starts tracking only during a picked-up delivery and sends changed positions at most every 20 s. |
 
 ### Board
 
 | | |
 |---|---|
-| `GET /board?lat=23.17&lng=79.94` | All roles. `lat/lng` optional (volunteer's position). **200** `data`: `{ "needs": [Need public], "bundles": [Bundle], "suggestions": [Suggestion] }`. `suggestions` is empty for providers and shelters. Sorted: urgency, oldest need, shortest trip |
+| `GET /board?lat=23.17&lng=79.94&maxKm=5` | All roles. `lat/lng` optional (volunteer's current or last saved position); `maxKm` optional. When both position and `maxKm` are supplied, suggestions are filtered by straight-line Haversine distance from volunteer to bundle pickup only; pickup-to-shelter `tripKm` does not affect the filter. Without a valid position, the preference is retained but the board is not distance-filtered. **200** `data`: `{ "needs": [Need public], "bundles": [Bundle], "suggestions": [Suggestion], "tooFar": number }`. `suggestions` is empty for providers and shelters. Sorted: urgency, oldest need, shortest trip |
 | `GET /integrity` | All roles. **200** `data`: `{ "ok": true, "bundles": 4, "broken": [], "mismatches": [], "totals": { "total", "available", "reserved", "inTransit", "delivered", "adjusted" } }`. `broken`: bundles whose buckets don't add up. `mismatches`: bundles or needs that disagree with their claims |
 
 ### Login (local only)

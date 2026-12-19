@@ -79,9 +79,12 @@ const buildSuggestions = async (needs, bundles, volunteerAt, forecast) => {
     return suggestions;
 };
 
-// Pairs the volunteer can reach: you -> pickup and pickup -> shelter both within maxKm (road km as shown)
-const withinReach = (suggestion, maxKm) =>
-    suggestion.tripKm <= maxKm && (suggestion.toDonorKm === null || suggestion.toDonorKm <= maxKm);
+// maxKm is the volunteer's straight-line pickup radius. tripKm describes the
+// separate pickup-to-shelter leg and must not affect this preference.
+const withinPickupReach = (suggestion, maxKm, volunteerAt) =>
+    hasPoint(volunteerAt) && hasPoint(suggestion.bundle)
+        ? haversineKm(volunteerAt, suggestion.bundle) <= maxKm
+        : !hasPoint(volunteerAt);
 
 const buildBoard = async (user, at = {}) => {
     const needs = await Need.findOpen();
@@ -91,7 +94,9 @@ const buildBoard = async (user, at = {}) => {
     const all = user.role === ROLES.VOLUNTEER
         ? await buildSuggestions(needs, bundles, hasPoint(at) ? at : null, process.env.ENABLE_WEATHER === "false" ? undefined : tonightLow)
         : [];
-    const suggestions = at.maxKm ? all.filter((suggestion) => withinReach(suggestion, at.maxKm)) : all;
+    const suggestions = at.maxKm && hasPoint(at)
+        ? all.filter((suggestion) => withinPickupReach(suggestion, at.maxKm, at))
+        : all;
 
     return {
         needs: needs.map((need) => need.toPublic()),
@@ -146,4 +151,4 @@ const checkIntegrity = async () => {
     return { ok: !broken.length && !mismatches.length, bundles: bundles.length, broken, mismatches, totals };
 };
 
-export { buildSuggestions, buildBoard, checkIntegrity };
+export { buildSuggestions, buildBoard, checkIntegrity, withinPickupReach };

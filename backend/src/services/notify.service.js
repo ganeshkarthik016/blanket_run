@@ -7,7 +7,7 @@ import { Notification } from "../models/notification.model.js";
 import { pushToUser, pushToUsers, pushToAll } from "../utils/ws.js";
 import { sendEmail } from "../utils/mailer.js";
 import { findNearby } from "./location.service.js";
-import { roadKm } from "../utils/geo.js";
+import { haversineKm, roadKm } from "../utils/geo.js";
 
 // Runs after a transaction commits and never throws: a failed ping must not fail a claim.
 // One notification = bell row (always) + WebSocket push (if online) + email (key events only).
@@ -75,11 +75,12 @@ const pingNearbyVolunteers = async (bundle, { email = false, ...fields }, need) 
     const seen = new Set(need.notifiedVolunteerIds);
     const pinged = [];
     // Serialize updates to the same need to avoid transaction conflicts between volunteers.
-    const tripKm = roadKm(bundle, need);
-    for (const { userId, activeClaims, travelKm } of volunteers) {
+    for (const volunteer of volunteers) {
+        const { userId, activeClaims, travelKm } = volunteer;
         if (activeClaims >= LIMITS.MAX_ACTIVE_CLAIMS || seen.has(userId)) continue;
-        // Pickup -> shelter longer than this volunteer said they'd go
-        if (Number.isFinite(travelKm) && tripKm > travelKm) continue;
+        // Keep the saved distance preference consistent with the volunteer board:
+        // it limits volunteer -> pickup, not pickup -> shelter.
+        if (Number.isFinite(travelKm) && haversineKm(volunteer.lastPosition(), bundle) > travelKm) continue;
         try {
             const row = await savePickup(need.needId, userId, fields);
             if (!row) continue;

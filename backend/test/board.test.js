@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSuggestions } from "../src/services/board.service.js";
+import { buildSuggestions, withinPickupReach } from "../src/services/board.service.js";
 import { haversineKm } from "../src/utils/geo.js";
 import { Bundle, Need } from "../src/models/index.js";
 
@@ -16,6 +16,16 @@ const need = async (needId, qtyNeeded, urgency, createdAt) => {
 
 test("haversine: about 111 km per degree of latitude", () => {
     assert.ok(Math.abs(haversineKm({ lat: 0, lng: 0 }, { lat: 1, lng: 0 }) - 111.2) < 0.5);
+});
+
+test("maxKm uses Haversine distance to the pickup and ignores pickup-to-shelter distance", () => {
+    const origin = { lat: 12, lng: 77 };
+    const nearbyPickup = { bundle: { lat: 12.01, lng: 77 }, need: { lat: 13, lng: 77 }, tripKm: 100 };
+    const farPickup = { bundle: { lat: 12.1, lng: 77 }, need: { lat: 12.001, lng: 77 }, tripKm: 1 };
+
+    assert.equal(withinPickupReach(nearbyPickup, 2, origin), true);
+    assert.equal(withinPickupReach(farPickup, 5, origin), false);
+    assert.equal(withinPickupReach(farPickup, 5, null), true);
 });
 
 test("matches the same item only and suggests min(available, open)", async () => {

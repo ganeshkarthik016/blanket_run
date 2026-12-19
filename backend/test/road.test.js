@@ -73,6 +73,22 @@ test("Board shortlists three unique nearest pairs globally and keeps estimates f
     assert.equal(send.mock.callCount(), 3);
 });
 
+test("board maxKm keeps only pickups within the volunteer Haversine radius", async t => {
+    const needs = [makeNeed(13), makeNeed(12.101)];
+    const bundles = [
+        { ...makeBundle(12.005), bundleId: "near-pickup" },
+        { ...makeBundle(12.1), bundleId: "far-pickup" },
+    ];
+    t.mock.method(Need, "findOpen", async () => needs);
+    t.mock.method(Bundle, "findAvailable", async () => bundles);
+    mockRoutes(t, async () => response);
+
+    const board = await buildBoard({ role: "volunteer" }, { ...donor, maxKm: 1 });
+    assert.equal(board.suggestions.length, 2);
+    assert.ok(board.suggestions.every(({ bundle }) => bundle.bundleId === "near-pickup"));
+    assert.equal(board.tooFar, 2);
+});
+
 test("A stalled SDK request is aborted and the board still returns", { timeout: 4000 }, async t => {
     let signal;
     mockRoutes(t, (_, options) => {

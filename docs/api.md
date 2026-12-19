@@ -223,7 +223,7 @@ Fields with no value may be missing instead of `null`. Treat both the same.
 |---|---|
 | `GET /me` | All roles. **200** `data`: User. **404** `NOT_FOUND` if the profile isn't created yet |
 | `PATCH /me` | All roles. Body (any subset): `{ "name", "phone", "lat", "lng", "homeLat", "homeLng" }`. **200** `data`: User |
-| `POST /me/location` | Volunteer. Body `{ "lat": 23.17, "lng": 79.94 }`. **200** `data`: `{ "lat", "lng", "at" }`. Send on board open, every 2 min while open, every 15 s while a claim is `PICKED_UP` |
+| `POST /me/location` | Volunteer with at least one `PICKED_UP` claim. Body `{ "lat": 23.17, "lng": 79.94 }`. **200** `data`: `{ "lat", "lng", "at" }`; **409** `LOCATION_NOT_ACTIVE` if no picked-up delivery remains. The frontend starts tracking only during a picked-up delivery and sends changed positions at most every 20 s. |
 
 ### Board
 
@@ -305,6 +305,6 @@ Messages from the server (JSON):
 | `{ "type": "board.changed", "needId"?, "bundleId"?, "claimId"? }` | Refetch `GET /board` (or your own list) |
 | `{ "type": "notification", "notification": Notification }` | Toast + bump the bell |
 | `{ "type": "claim.updated", "claimId", "status" }` | Refetch that claim / trip card |
-| `{ "type": "location", "claimId", "lat", "lng", "at" }` | Move the volunteer's dot on the map |
+| `{ "type": "location", "claimId" }` | Refetch the status-checked `GET /claims/:claimId/track` endpoint for the volunteer's current position |
 
 On reconnect, refetch once. The socket never replaces the REST calls: it only says "something changed".

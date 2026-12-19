@@ -4,7 +4,7 @@ import api from "./api.js";
 export const meService = {
     get: () => api.get("/me"),
     update: (body) => api.patch("/me", body),
-    sendLocation: (lat, lng) => api.post("/me/location", { lat, lng }),
+    sendLocation: (lat, lng, config) => api.post("/me/location", { lat, lng }, config),
 };
 
 export const placeService = {
@@ -33,7 +33,7 @@ export const needService = {
 };
 
 export const claimService = {
-    mine: () => api.get("/claims/mine"),
+    mine: (config) => api.get("/claims/mine", config),
     create: (body) => api.post("/claims", body),
     cancel: (id) => api.post(`/claims/${id}/cancel`),
     pickup: (id, counted) => api.post(`/claims/${id}/pickup`, { counted }),

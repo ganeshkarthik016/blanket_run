@@ -38,7 +38,7 @@ export default function AppShell({ children }) {
                         <NavLink to={`/${user?.role}`} end className={({ isActive }) => `shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${isActive ? "bg-white/15 text-white" : "text-white/65 hover:bg-night-soft hover:text-white"}`}>
                             {t("nav.dashboard")}
                         </NavLink>
-                        {user?.role !== "volunteer" && <NavLink to="/location" className={({ isActive }) => `shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${isActive ? "bg-white/15 text-white" : "text-white/65 hover:bg-night-soft hover:text-white"}`}>{t("nav.location")}</NavLink>}
+                        <NavLink to="/location" className={({ isActive }) => `shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${isActive ? "bg-white/15 text-white" : "text-white/65 hover:bg-night-soft hover:text-white"}`}>{user?.role === "volunteer" ? t("area.name") : t("nav.location")}</NavLink>
                         {conf.demoMode && <NavLink to={onRace ? `/${user?.role}` : "/race"} className="shrink-0 rounded-lg px-3 py-2 text-sm font-bold text-white/65 hover:bg-night-soft hover:text-white">{onRace ? t("nav.back") : "Race test"}</NavLink>}
                     </nav>
                 </div>

@@ -10,6 +10,7 @@ import { useToast } from "../../context/ToastContext.jsx";
 import { useLive } from "../../hooks/useLive.js";
 import { usePlaces, placeName } from "../../hooks/usePlaces.js";
 import { hasActiveDelivery, useMyLocation } from "../../hooks/useMyLocation.js";
+import { useHereOnce } from "../../hooks/useHereOnce.js";
 import { itemLabel, errorText } from "../../utils/format.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
@@ -30,8 +31,11 @@ export default function VolunteerHome() {
     const { user, setUser } = useAuth();
     const toast = useToast();
     const places = usePlaces();
-    const saved = user?.lastLat ? { lat: user.lastLat, lng: user.lastLng } : null;
+    const home = Number.isFinite(user?.homeLat) ? { lat: user.homeLat, lng: user.homeLng } : null;
+    const last = Number.isFinite(user?.lastLat) ? { lat: user.lastLat, lng: user.lastLng } : null;
     const [selected, setSelected] = useState(0);
+    // What the map's route shows: an active trip (claimId), a suggestion ("pickups"), or null = first active trip
+    const [focus, setFocus] = useState(null);
     const [claiming, setClaiming] = useState(null);
 
     const claims = useLive((signal) => claimService.mine({ signal }), {
@@ -40,7 +44,12 @@ export default function VolunteerHome() {
     });
     const myClaims = claims.data || [];
     const trackingActive = hasActiveDelivery(myClaims);
-    const { position, status, retry: retryLocation } = useMyLocation(saved, trackingActive, user?.userId);
+    // While browsing: where you are right now (read on the phone, not uploaded), else home area, else last delivery spot.
+    // During a picked-up delivery: live tracking (useMyLocation), which is the only time location is sent.
+    const here = useHereOnce(!trackingActive);
+    const fallback = here.position || home || last;
+    const { position, status, retry: retryLocation } = useMyLocation(fallback, trackingActive, user?.userId);
+    const source = trackingActive && status === "on" ? "live" : here.position ? "here" : home ? "home" : last ? "last" : null;
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
@@ -88,18 +97,48 @@ export default function VolunteerHome() {
     const itemFor = (c) => (c.itemType ? c : bundlesById[c.bundleId] || needsById[c.needId] || { itemType: "item", category: "" });
 
     const pick = suggestions[selected] || suggestions[0];
+    const selectSuggestion = (i) => {
+        setSelected(i);
+        setFocus("pickups");
+    };
+
+    // Active trips stay on the map after claiming: their stops come from the saved pins
+    const stop = (id) => (Number.isFinite(places[id]?.lat) ? { lat: places[id].lat, lng: places[id].lng } : null);
+    const tripStops = (c) => {
+        const from = stop(c.providerId);
+        const to = stop(c.shelterId);
+        if (c.status === "CLAIMED") return [from, to];
+        if (c.status === "PICKED_UP") return [to];
+        return [from]; // RETURNING
+    };
+    const focusedTrip = focus === "pickups" ? null : active.find((c) => c.claimId === focus) || active[0] || null;
+
     const points = [
         ...(position ? [{ id: "me", ...position, kind: "me", label: t("volunteer.you") }] : []),
+        ...active.flatMap((c) => [
+            stop(c.providerId) && c.status !== "PICKED_UP" && {
+                id: `t-p-${c.claimId}`, ...stop(c.providerId), kind: "provider",
+                label: t(c.status === "RETURNING" ? "map.return" : "map.pick", { place: placeName(places, c.providerId) }),
+                onClick: () => setFocus(c.claimId),
+            },
+            stop(c.shelterId) && c.status !== "RETURNING" && {
+                id: `t-s-${c.claimId}`, ...stop(c.shelterId), kind: "shelter",
+                label: t("map.drop", { place: placeName(places, c.shelterId) }),
+                onClick: () => setFocus(c.claimId),
+            },
+        ]).filter(Boolean),
         ...suggestions.flatMap((s, i) => [
-            { id: `b-${s.bundle.bundleId}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => setSelected(i) },
-            { id: `n-${s.need.needId}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => setSelected(i) },
+            { id: `b-${s.bundle.bundleId}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => selectSuggestion(i) },
+            { id: `n-${s.need.needId}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => selectSuggestion(i) },
         ]),
     ];
-    const route = pick && [
-        ...(position ? [[position.lat, position.lng]] : []),
-        [pick.bundle.lat, pick.bundle.lng],
-        [pick.need.lat, pick.need.lng],
-    ];
+    const stops = focusedTrip
+        ? tripStops(focusedTrip).filter(Boolean)
+        : pick ? [{ lat: pick.bundle.lat, lng: pick.bundle.lng }, { lat: pick.need.lat, lng: pick.need.lng }] : [];
+    const route = stops.length > 0 && [...(position ? [position] : []), ...stops].map((p) => [p.lat, p.lng]);
+    const mapNote = focusedTrip
+        ? t(focusedTrip.status === "PICKED_UP" ? "map.to" : focusedTrip.status === "RETURNING" ? "map.back" : "map.via", { place: placeName(places, focusedTrip.status === "PICKED_UP" ? focusedTrip.shelterId : focusedTrip.providerId) })
+        : null;
 
     return (
         <AppShell>
@@ -109,7 +148,13 @@ export default function VolunteerHome() {
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                         {active.map((c) => (
-                            <TripCard key={c.claimId} claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} />
+                            <div
+                                key={c.claimId}
+                                onClick={() => setFocus(c.claimId)}
+                                className={`rounded-xl ${focusedTrip?.claimId === c.claimId ? "ring-2 ring-wool" : ""}`}
+                            >
+                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} />
+                            </div>
                         ))}
                     </div>
                 </section>
@@ -119,7 +164,14 @@ export default function VolunteerHome() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.available")}</h2>
                     <p className="text-sm text-muted">
-                        {status === "on" ? t("volunteer.live") : position ? t("volunteer.saved") : t("volunteer.enable")}
+                        {t(source ? "area." + source : "volunteer.enable")}
+                        {source === "here" && here.accuracy > 200 && (
+                            <span className="block text-xs">
+                                {t("area.accuracy", { distance: here.accuracy >= 1000 ? `${(here.accuracy / 1000).toFixed(1)} km` : `${here.accuracy} m` })}
+                                {" "}{t("area.gps")}{" "}
+                                <button type="button" className="font-bold underline" onClick={here.retry}>{t("area.retry")}</button>
+                            </span>
+                        )}
                         {trackingActive && ["denied", "unavailable"].includes(status) && (
                             <button type="button" className="ml-2 font-bold underline" onClick={retryLocation}>
                                 {t("volunteer.retry")}
@@ -128,6 +180,13 @@ export default function VolunteerHome() {
                     </p>
                 </div>
 
+                {!home && (
+                    <p className="mt-3 rounded-xl bg-wool/15 px-4 py-3 text-sm ring-1 ring-wool/40">
+                        {t("area.alerts")}{" "}
+                        <a href="#/location" className="font-bold text-night underline">{t("area.set")}</a>
+                        <span className="text-muted">{" "}{t("area.private")}</span>
+                    </p>
+                )}
                 <fieldset className="mt-3 flex flex-wrap items-center gap-2">
                     <legend className="mb-1 w-full text-sm font-bold text-muted">{t("volunteer.reach")}</legend>
                     {REACH.map(([km, label]) => (
@@ -148,6 +207,16 @@ export default function VolunteerHome() {
 
                 <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(24rem,.95fr)] lg:gap-6">
                     <div className="lg:sticky lg:top-4">
+                        {mapNote && (
+                            <p className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-night">
+                                {mapNote}
+                                {suggestions.length > 0 && (
+                                    <button type="button" onClick={() => setFocus("pickups")} className="text-xs underline">
+                                        {t("map.switch")}
+                                    </button>
+                                )}
+                            </p>
+                        )}
                         <div className="overflow-hidden rounded-2xl bg-white p-2 shadow-sm ring-1 ring-line">
                             <PlacesMap
                                 points={points}
@@ -186,8 +255,8 @@ export default function VolunteerHome() {
                                         key={`${s.bundle.bundleId}-${s.need.needId}-${s.maxQty}`}
                                         suggestion={s}
                                         places={places}
-                                        selected={s === pick}
-                                        onSelect={() => setSelected(i)}
+                                        selected={!focusedTrip && s === pick}
+                                        onSelect={() => selectSuggestion(i)}
                                         onClaim={claim}
                                         busy={claiming === s}
                                     />

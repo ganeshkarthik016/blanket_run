@@ -14,13 +14,16 @@ export default function LocationSetup() {
     const { t } = useLanguage();
     const { user, setUser, logout } = useAuth();
     const navigate = useNavigate();
-    const [lat, setLat] = useState(String(user.lat ?? ""));
-    const [lng, setLng] = useState(String(user.lng ?? ""));
+    // Volunteers set an optional home area (homeLat/homeLng) for alerts; organisations set their pin (lat/lng)
+    const volunteer = user.role === "volunteer";
+    const [latKey, lngKey] = volunteer ? ["homeLat", "homeLng"] : ["lat", "lng"];
+    const [lat, setLat] = useState(String(user[latKey] ?? ""));
+    const [lng, setLng] = useState(String(user[lngKey] ?? ""));
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
     // Re-centre the map only on open and after "Use current location", not on every click or keystroke
     const [fitKey, setFitKey] = useState(0);
-    const editing = Number.isFinite(user.lat) && Number.isFinite(user.lng);
+    const editing = volunteer || (Number.isFinite(user.lat) && Number.isFinite(user.lng));
     const valid = lat !== "" && lng !== "" && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180;
     const point = { lat: Number(lat), lng: Number(lng) };
     const home = "/" + user.role;
@@ -48,7 +51,7 @@ export default function LocationSetup() {
         if (!valid || busy) return;
         setBusy("save");
         try {
-            const updated = await meService.update(point);
+            const updated = await meService.update({ [latKey]: point.lat, [lngKey]: point.lng });
             setUser(current => current?.userId === user.userId ? { ...current, ...updated } : current);
             navigate(home, { replace: true });
         } catch (err) {
@@ -61,11 +64,11 @@ export default function LocationSetup() {
     return (
         <main className="mx-auto min-h-dvh max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
             <div className="mb-2 flex justify-end"><LanguageSwitch /></div>
-            <PageHeader eyebrow={t("location.setup")} title={t(user.role === "shelter" ? "location.shelter" : "location.provider")} description={t("location.help")} />
+            <PageHeader eyebrow={t(volunteer ? "area.optional" : "location.setup")} title={t(volunteer ? "area.set" : user.role === "shelter" ? "location.shelter" : "location.provider")} description={t(volunteer ? "area.help" : "location.help")} />
             <form onSubmit={save} className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-line sm:p-6">
                 {navigator.geolocation && <Button type="button" tone="quiet" disabled={!!busy} busy={busy === "gps"} onClick={locate}>{t("location.gps")}</Button>}
-                <p>{t("location.pin")}</p>
-                <PlacesMap fitKey={`${fitKey}-${valid}`} onPick={busy ? undefined : pick} points={valid ? [{ ...point, id: user.userId, kind: user.role, label: user.name }] : []} />
+                <p>{t(volunteer ? "area.pin" : "location.pin")}</p>
+                <PlacesMap fitKey={`${fitKey}-${valid}`} onPick={busy ? undefined : pick} points={valid ? [{ ...point, id: user.userId, kind: volunteer ? "me" : user.role, label: volunteer ? t("area.name") : user.name }] : []} />
                 <div className="grid grid-cols-2 gap-3">
                     <Field label={t("location.lat")}><input className={inputClass} required disabled={!!busy} type="number" min="-90" max="90" step="any" value={lat} onChange={e => setLat(e.target.value)} /></Field>
                     <Field label={t("location.lng")}><input className={inputClass} required disabled={!!busy} type="number" min="-180" max="180" step="any" value={lng} onChange={e => setLng(e.target.value)} /></Field>

@@ -250,6 +250,25 @@ test("Nearby volunteer selection ignores stale and missing timestamps", async ()
     assert.ok(!ids.includes(missingId));
 });
 
+test("Nearby volunteer selection uses the home area when there is no fresh live position", async () => {
+    await User.create({ userId: "home_only", role: "volunteer", name: "Home", email: "home@example.test",
+        homeLat: point.lat + 0.01, homeLng: point.lng });
+    await User.create({ userId: "home_far", role: "volunteer", name: "Far home", email: "farhome@example.test",
+        homeLat: point.lat + 1, homeLng: point.lng });
+    await User.create({ userId: "stale_with_home", role: "volunteer", name: "Stale+home", email: "stalehome@example.test",
+        lastLat: point.lat + 1, lastLng: point.lng, lastSeenAt: new Date(Date.now() - 61_000).toISOString(),
+        homeLat: point.lat, homeLng: point.lng });
+    await User.create({ userId: "home_wide", role: "volunteer", name: "Wide", email: "wide@example.test",
+        homeLat: point.lat + 0.1, homeLng: point.lng, travelKm: 20 });
+
+    const { findNearby } = await import("../src/services/location.service.js");
+    const ids = (await findNearby(point, 5)).map(({ userId: id }) => id);
+    assert.ok(ids.includes("home_only"), "home area 1 km away");
+    assert.ok(!ids.includes("home_far"), "home area 111 km away");
+    assert.ok(ids.includes("stale_with_home"), "stale live spot ignored, home area used");
+    assert.ok(ids.includes("home_wide"), "11 km away but chose 20 km");
+});
+
 test("Trip tracking is live only for a valid recent location timestamp", async () => {
     const userId = "track_fresh_vol";
     await User.create({ userId, role: "volunteer", name: "Tracker", email: "tracker@example.test",

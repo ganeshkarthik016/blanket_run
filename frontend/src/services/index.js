@@ -7,6 +7,11 @@ export const meService = {
     sendLocation: (lat, lng, config) => api.post("/me/location", { lat, lng }, config),
 };
 
+// Public, no login
+export const statsService = {
+    get: () => api.get("/stats"),
+};
+
 export const placeService = {
     list: () => api.get("/places"),
 };

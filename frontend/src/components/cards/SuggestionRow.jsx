@@ -2,7 +2,7 @@ import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import Button from "../ui/Button.jsx";
 import { placeName } from "../../hooks/usePlaces.js";
-import { itemLabel, capitalize } from "../../utils/format.js";
+import { directionsUrl, hasValidCoordinates, itemLabel, capitalize } from "../../utils/format.js";
 
 const Priority = ({ level }) => {
     const { t } = useLanguage();
@@ -23,6 +23,8 @@ export default function SuggestionRow({ suggestion, places, selected, onSelect, 
     const shelter = placeName(places, need.shelterId);
     const pickup = placeName(places, bundle.providerId);
     const weather = suggestion.priorityReason?.startsWith("Falls to ") ? suggestion.priorityReason : null;
+    const stops = [bundle, need];
+    const canNavigate = stops.every(hasValidCoordinates);
 
     return (
         <li className={`rounded-2xl border bg-white p-4 shadow-sm transition-colors sm:p-5 ${selected ? "border-wool-dark ring-2 ring-wool/30" : "border-line"}`}>
@@ -50,6 +52,16 @@ export default function SuggestionRow({ suggestion, places, selected, onSelect, 
                     <button type="button" className="grid h-11 w-11 place-items-center rounded-lg bg-white text-xl font-bold text-night shadow-sm ring-1 ring-line disabled:opacity-40" onClick={() => setQty(Math.min(maxQty, amount + 1))} disabled={amount >= maxQty || busy} aria-label={t("pickup.more")}>+</button>
                     <span className="pr-2 text-xs text-muted">{t("pickup.of", { max: maxQty })}</span>
                 </div>
+                {canNavigate && (
+                    <a
+                        href={directionsUrl(stops)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
+                    >
+                        Navigate
+                    </a>
+                )}
                 <Button tone="warm" busy={busy} disabled={maxQty < 1} className="min-w-32 flex-1 sm:flex-none" onClick={() => onClaim(suggestion, amount)}>
                     {busy ? t("pickup.busy") : t("pickup.claim", { qty: amount })}
                 </Button>

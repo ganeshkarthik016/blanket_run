@@ -4,7 +4,7 @@ import { claimService } from "../../services/index.js";
 import { useCountdown } from "../../hooks/useCountdown.js";
 import { useToast } from "../../context/ToastContext.jsx";
 import { placeName } from "../../hooks/usePlaces.js";
-import { itemLabel, errorText } from "../../utils/format.js";
+import { directionsUrl, hasValidCoordinates, itemLabel, errorText } from "../../utils/format.js";
 import Button from "../ui/Button.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import { inputClass } from "../ui/Field.jsx";
@@ -23,6 +23,16 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
     const from = placeName(places, claim.providerId);
     const to = placeName(places, claim.shelterId);
     const what = itemLabel(item, claim.qty, t);
+    const collectionPoint = places?.[claim.providerId];
+    const shelter = places?.[claim.shelterId];
+    const navigationStops = claim.status === "CLAIMED"
+        ? [collectionPoint, shelter]
+        : claim.status === "PICKED_UP"
+            ? [shelter]
+            : claim.status === "RETURNING"
+                ? [collectionPoint]
+                : [];
+    const canNavigate = navigationStops.length > 0 && navigationStops.every(hasValidCoordinates);
 
     const run = async (name, action, done) => {
         setBusy(name);
@@ -60,6 +70,16 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
                     <>{t("trip.from")} <b className="text-ink">{from}</b> {t("trip.to")} <b className="text-ink">{to}</b></>
                 )}
             </p>
+            {canNavigate && (
+                <a
+                    href={directionsUrl(navigationStops)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"
+                >
+                    Navigate
+                </a>
+            )}
 
             {claim.status === "CLAIMED" && (
                 <div className="mt-4">

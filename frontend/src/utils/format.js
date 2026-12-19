@@ -68,4 +68,21 @@ function notificationText(text, t = english) {
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const hasValidCoordinate = (value) =>
+    (typeof value === "number" || typeof value === "string")
+    && !(typeof value === "string" && value.trim() === "")
+    && Number.isFinite(Number(value));
+
+export const hasValidCoordinates = (point) =>
+    !!point && hasValidCoordinate(point.lat) && hasValidCoordinate(point.lng);
+
+export const directionsUrl = (stops) => {
+    const [destination, ...rest] = [...stops].reverse();
+    const waypoints = rest.reverse().map((p) => `${p.lat},${p.lng}`).join("|");
+
+    return `https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}`
+        + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : "")
+        + "&travelmode=driving";
+};
+
 export { itemLabel, timeAgo, errorText, notificationText, capitalize };

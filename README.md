@@ -255,11 +255,12 @@ Locally there is no Cognito: the login page shows demo users, and API calls carr
 
 ## 👥 Team
 
-| Member                | Focus                                                                                   |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| Ganesh Karthik (lead) | Data model, stock transactions, race test, integration and reviews                      |
-| Arshad                | Backend, UI and deployment                                                              |
-| Gayathri              | Hindi language support, delivery reliability (code recovery, live trip location)        |
+| Member         | GitHub                                                 | Focus                                                                       |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Ganesh Karthik | [@ganeshkarthik016](https://github.com/ganeshkarthik016) | Data model, stock transactions, race test, integration                      |
+| Gayathri       | [@gayathribellam](https://github.com/gayathribellam)   | Hindi language support, delivery reliability (code recovery, live trip location) |
+| Arshad         | [@arshadd18](https://github.com/arshadd18)             | Backend, UI, Google Maps navigation and deployment                          |
+| Lasya          | [@lasyaklr](https://github.com/lasyaklr)               | Team member                                                                 |
 
 ---
 

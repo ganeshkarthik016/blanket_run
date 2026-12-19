@@ -40,17 +40,17 @@ Blanket Run treats each donation like a delivery order. Every item is counted fr
 
 ## 🌐 Live Deployment
 
-| Component          | AWS service                                   | URL / Notes                                                                     |
-| ------------------ | --------------------------------------------- | ------------------------------------------------------------------------------- |
-| Frontend           | Amplify Hosting                               | [blanket-run-wemvcu.amplify.app](https://blanket-run-wemvcu.amplify.app/#/)     |
-| Public impact page | Amplify Hosting + public API route            | [/#/impact](https://blanket-run-wemvcu.amplify.app/#/impact), no sign-in needed |
-| REST API           | API Gateway HTTP API + Lambda (Express)       | [dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/health) · base `/api/v1`, Cognito JWT (public: [`/health`](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/health), [`/api/v1/stats`](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/api/v1/stats)) |
-| Live updates       | API Gateway WebSocket API + Lambda            | Pushes "something changed" so pages refresh at once                             |
-| Database           | DynamoDB                                      | 7 tables, every stock change is one transaction                                 |
-| Sign-in            | Cognito user pool                             | Groups: provider, shelter, volunteer                                            |
-| Timers             | EventBridge Scheduler                         | Releases unclaimed holds, plus a 5-minute recovery sweep                        |
-| Road distances     | Amazon Location Service (routes)              | Falls back to an estimate if a route is slow                                    |
-| Email              | Amazon SES                                    | Key events: help on the way, donation arrived, items returning, trip not delivered |
+| Component          | AWS service                             | URL / Notes                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Frontend           | Amplify Hosting                         | [blanket-run-wemvcu.amplify.app](https://blanket-run-wemvcu.amplify.app/#/)                                                                                                                                                                                                                                                    |
+| Public impact page | Amplify Hosting + public API route      | [/#/impact](https://blanket-run-wemvcu.amplify.app/#/impact), no sign-in needed                                                                                                                                                                                                                                                |
+| REST API           | API Gateway HTTP API + Lambda (Express) | [dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/health) · base `/api/v1`, Cognito JWT (public: [`/health`](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/health), [`/api/v1/stats`](https://dmnu7xpt6a.execute-api.ap-south-1.amazonaws.com/api/v1/stats)) |
+| Live updates       | API Gateway WebSocket API + Lambda      | Pushes "something changed" so pages refresh at once                                                                                                                                                                                                                                                                            |
+| Database           | DynamoDB                                | 7 tables, every stock change is one transaction                                                                                                                                                                                                                                                                                |
+| Sign-in            | Cognito user pool                       | Groups: provider, shelter, volunteer                                                                                                                                                                                                                                                                                           |
+| Timers             | EventBridge Scheduler                   | Releases unclaimed holds, plus a 5-minute recovery sweep                                                                                                                                                                                                                                                                       |
+| Road distances     | Amazon Location Service (routes)        | Falls back to an estimate if a route is slow                                                                                                                                                                                                                                                                                   |
+| Email              | Amazon SES                              | Key events: help on the way, donation arrived, items returning, trip not delivered                                                                                                                                                                                                                                             |
 
 ---
 
@@ -106,14 +106,14 @@ Blanket Run treats each donation like a delivery order. Every item is counted fr
 
 **When things go wrong**
 
-| Situation                                        | What happens                                                                                    |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Two volunteers claim the last blankets           | One wins, the other is told exactly how many are left                                           |
-| A volunteer claims and never shows up            | The hold expires and the stock goes back on the board                                           |
-| Fewer on the shelf than expected                 | The volunteer enters the real count; the difference is written off and the shelter gets the room back |
+| Situation                                                | What happens                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Two volunteers claim the last blankets                   | One wins, the other is told exactly how many are left                                                      |
+| A volunteer claims and never shows up                    | The hold expires and the stock goes back on the board                                                      |
+| Fewer on the shelf than expected                         | The volunteer enters the real count; the difference is written off and the shelter gets the room back      |
 | The shelter needs fewer while a volunteer is on the road | The volunteer is asked to drop part of it and take the rest to the nearest other shelter, or bring it back |
-| Wrong code typed 5 times                         | The code locks; only its owner can make a new one                                               |
-| A volunteer picks up and never arrives           | After the deadline the shelter or collection point reports it: items written off, request reopens |
+| Wrong code typed 5 times                                 | The code locks; only its owner can make a new one                                                          |
+| A volunteer picks up and never arrives                   | After the deadline the shelter or collection point reports it: items written off, request reopens          |
 
 ---
 
@@ -136,14 +136,14 @@ available → reserved → inTransit → delivered
 
 ## 🛠️ Tech Stack
 
-| Layer         | Technologies                                                                                       |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| **Frontend**  | React 18, Vite, React Router (hash routes), Tailwind CSS v4, Leaflet, Axios, Amplify Auth, Vitest  |
-| **Backend**   | Node.js 20, Express on Lambda (serverless-http), Zod, a small Mongoose-style layer over DynamoDB   |
-| **AWS**       | API Gateway (HTTP + WebSocket), Lambda, DynamoDB, Cognito, EventBridge Scheduler, Amazon Location, SES, Amplify Hosting |
-| **Security**  | Cognito JWT, role groups, Cedar policy for who may see a live trip location                         |
-| **Data**      | Open-Meteo overnight forecast for weather-aware matching                                            |
-| **DevOps**    | Serverless Framework v3, GitHub Actions, Docker (DynamoDB Local)                                    |
+| Layer        | Technologies                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| **Frontend** | React 18, Vite, React Router (hash routes), Tailwind CSS v4, Leaflet, Axios, Amplify Auth, Vitest                       |
+| **Backend**  | Node.js 20, Express on Lambda (serverless-http), Zod, a small Mongoose-style layer over DynamoDB                        |
+| **AWS**      | API Gateway (HTTP + WebSocket), Lambda, DynamoDB, Cognito, EventBridge Scheduler, Amazon Location, SES, Amplify Hosting |
+| **Security** | Cognito JWT, role groups, Cedar policy for who may see a live trip location                                             |
+| **Data**     | Open-Meteo overnight forecast for weather-aware matching                                                                |
+| **DevOps**   | Serverless Framework v3, GitHub Actions, Docker (DynamoDB Local)                                                        |
 
 ---
 
@@ -230,11 +230,11 @@ Locally there is no Cognito: the login page shows demo users, and API calls carr
 
 ## 🔄 CI/CD
 
-| Workflow                                                                 | When                                    | What it does                                                                                                   |
-| ------------------------------------------------------------------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [`backend`](.github/workflows/deploy.yml)                                | Push or PR touching `backend/`          | Unit tests, controller tests, DynamoDB Local integration tests; on `main`, deploys with `serverless deploy`   |
-| [`Frontend checks`](.github/workflows/frontend.yml)                      | Push or PR touching `frontend/`         | Installs and runs the Vitest suite                                                                             |
-| [`Publish Blanket Run frontend`](.github/workflows/publish-frontend.yml) | Manual                                  | Tests, builds with the live API and Cognito settings, deploys to Amplify Hosting and checks the result        |
+| Workflow                                                                 | When                            | What it does                                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`backend`](.github/workflows/deploy.yml)                                | Push or PR touching `backend/`  | Unit tests, controller tests, DynamoDB Local integration tests; on `main`, deploys with `serverless deploy` |
+| [`Frontend checks`](.github/workflows/frontend.yml)                      | Push or PR touching `frontend/` | Installs and runs the Vitest suite                                                                          |
+| [`Publish Blanket Run frontend`](.github/workflows/publish-frontend.yml) | Manual                          | Tests, builds with the live API and Cognito settings, deploys to Amplify Hosting and checks the result      |
 
 **Release order:** when a change touches the backend, wait for the backend Deploy job to go green, then run Publish. The deploy job skips (still green) if the AWS secrets are missing, so check that it really ran.
 
@@ -242,25 +242,25 @@ Locally there is no Cognito: the login page shows demo users, and API calls carr
 
 ## 📚 Documentation
 
-| Doc                                    | What's inside                                                     |
-| -------------------------------------- | ----------------------------------------------------------------- |
-| [API contract](docs/api.md)            | Every endpoint, request and response shape, error code, WebSocket message |
-| [Database schema](docs/schema.md)      | The 7 DynamoDB tables, indexes, and which transaction touches what |
-| [Setup guide](docs/setup.md)           | Local setup, first AWS deploy, GitHub Actions and Amplify Hosting |
-| [Cedar + SAM demo](docs/cedar-sam.md)  | Running the trip-privacy check locally with AWS SAM CLI          |
-| [Backend README](backend/README.md)    | Backend structure, scripts, environment, tests, deploy           |
-| [Frontend README](frontend/README.md)  | Frontend structure, scripts, environment, translations, mocks    |
+| Doc                                   | What's inside                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------- |
+| [API contract](docs/api.md)           | Every endpoint, request and response shape, error code, WebSocket message |
+| [Database schema](docs/schema.md)     | The 7 DynamoDB tables, indexes, and which transaction touches what        |
+| [Setup guide](docs/setup.md)          | Local setup, first AWS deploy, GitHub Actions and Amplify Hosting         |
+| [Cedar + SAM demo](docs/cedar-sam.md) | Running the trip-privacy check locally with AWS SAM CLI                   |
+| [Backend README](backend/README.md)   | Backend structure, scripts, environment, tests, deploy                    |
+| [Frontend README](frontend/README.md) | Frontend structure, scripts, environment, translations, mocks             |
 
 ---
 
 ## 👥 Team
 
-| Member         | GitHub                                                 | Focus                                                                       |
-| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Ganesh Karthik | [@ganeshkarthik016](https://github.com/ganeshkarthik016) | Data model, stock transactions, race test, integration                      |
-| Gayathri       | [@gayathribellam](https://github.com/gayathribellam)   | Hindi language support, delivery reliability (code recovery, live trip location) |
-| Arshad         | [@arshadd18](https://github.com/arshadd18)             | Backend, UI, Google Maps navigation and deployment                          |
-| Lasya          | [@lasyaklr](https://github.com/lasyaklr)               | Team member                                                                 |
+| Member         | GitHub                                                   |
+| -------------- | -------------------------------------------------------- |
+| Ganesh Karthik | [@ganeshkarthik016](https://github.com/ganeshkarthik016) |
+| Gayathri       | [@gayathribellam](https://github.com/gayathribellam)     |
+| Arshad         | [@arshadd18](https://github.com/arshadd18)               |
+| Lasya          | [@lasyaklr](https://github.com/lasyaklr)                 |
 
 ---
 

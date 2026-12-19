@@ -12,7 +12,8 @@ import { inputClass } from "../ui/Field.jsx";
 const STEP = { CLAIMED: "trip.go", PICKED_UP: "trip.road", RETURNING: "trip.returning" };
 
 // One active trip for the volunteer. item: { itemType, category } of the bundle.
-export default function TripCard({ claim, item, places, needsById, onChange }) {
+// onDelivered({ items, place }): the page shows the thank-you, since this card leaves the list right away
+export default function TripCard({ claim, item, places, needsById, onChange, onDelivered }) {
     const { t } = useLanguage();
     const toast = useToast();
     const [busy, setBusy] = useState("");
@@ -47,6 +48,14 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
         } finally {
             setBusy("");
         }
+    };
+
+    const deliver = () => {
+        const done = { items: what, place: to };
+        return run("deliver", async () => {
+            await claimService.deliver(claim.claimId, code);
+            onDelivered?.(done);
+        }, t("trip.delivered", done));
     };
 
     const change = claim.pendingChange;
@@ -167,7 +176,7 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
                     className="mt-4 flex flex-wrap items-end gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        run("deliver", () => claimService.deliver(claim.claimId, code), t("trip.delivered", { items: what, place: to }));
+                        deliver();
                     }}
                 >
                     <label className="flex flex-col gap-1 text-sm">

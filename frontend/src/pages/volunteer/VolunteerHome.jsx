@@ -3,6 +3,7 @@ import { useState } from "react";
 import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
 import TripCard from "../../components/cards/TripCard.jsx";
+import DeliveredCard from "../../components/cards/DeliveredCard.jsx";
 import SuggestionRow from "../../components/cards/SuggestionRow.jsx";
 import { boardService, claimService, meService } from "../../services/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -37,6 +38,7 @@ export default function VolunteerHome() {
     // What the map's route shows: an active trip (claimId), a suggestion ("pickups"), or null = first active trip
     const [focus, setFocus] = useState(null);
     const [claiming, setClaiming] = useState(null);
+    const [delivered, setDelivered] = useState(null);
 
     const claims = useLive((signal) => claimService.mine({ signal }), {
         onlinePollMs: 15000,
@@ -147,6 +149,7 @@ export default function VolunteerHome() {
     return (
         <AppShell>
             <PageHeader eyebrow={t("common.volunteer")} title={t("volunteer.title")} description={t("volunteer.help")} />
+            {delivered && <DeliveredCard {...delivered} onDone={() => setDelivered(null)} />}
             {active.length > 0 && (
                 <section className="mb-8">
                     <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
@@ -157,7 +160,7 @@ export default function VolunteerHome() {
                                 onClick={() => setFocus(c.claimId)}
                                 className={`rounded-xl ${focusedTrip?.claimId === c.claimId ? "ring-2 ring-wool" : ""}`}
                             >
-                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} />
+                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} onDelivered={setDelivered} />
                             </div>
                         ))}
                     </div>

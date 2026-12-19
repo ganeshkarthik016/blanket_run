@@ -156,3 +156,23 @@ it("asks for the code when an unconfirmed account signs in", async () => {
     await screen.findByLabelText("Code we emailed to late@example.org");
     expect(resendSignUpCode).toHaveBeenCalledWith({ username: "late@example.org" });
 });
+it("switches the registration form and confirmation text without losing email or role", async () => {
+    open("/register");
+    try {
+        await screen.findByText("Create account");
+        type("Email", "shelter@example.org");
+        type("Your name, or your shelter's", "Hope");
+        type("Password", "example123");
+        type("I am joining as", "shelter");
+        fireEvent.click(screen.getByRole("button", { name: "हिंदी" }));
+        expect(screen.getByLabelText("ईमेल").value).toBe("shelter@example.org");
+        expect(screen.getByLabelText("आप किस रूप में जुड़ रहे हैं?").value).toBe("shelter");
+        signUp.mockResolvedValueOnce({});
+        fireEvent.click(screen.getByText("खाता बनाएँ"));
+        await screen.findByText("हमने shelter@example.org पर कोड भेजा है।");
+        fireEvent.click(screen.getByRole("button", { name: "English" }));
+        await screen.findByText("We emailed a code to shelter@example.org.");
+    } finally {
+        document.cookie = "br-language=; Max-Age=0; Path=/";
+    }
+});

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import { claimService } from "../../services/index.js";
 import { useCountdown } from "../../hooks/useCountdown.js";
@@ -8,10 +9,11 @@ import Button from "../ui/Button.jsx";
 import Stepper from "../ui/Stepper.jsx";
 import { inputClass } from "../ui/Field.jsx";
 
-const STEP = { CLAIMED: "Go to pickup", PICKED_UP: "On the road", RETURNING: "Bringing back" };
+const STEP = { CLAIMED: "trip.go", PICKED_UP: "trip.road", RETURNING: "trip.returning" };
 
 // One active trip for the volunteer. item: { itemType, category } of the bundle.
 export default function TripCard({ claim, item, places, needsById, onChange }) {
+    const { t } = useLanguage();
     const toast = useToast();
     const [busy, setBusy] = useState("");
     const [counted, setCounted] = useState(claim.qty);
@@ -20,7 +22,7 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
 
     const from = placeName(places, claim.providerId);
     const to = placeName(places, claim.shelterId);
-    const what = itemLabel(item, claim.qty);
+    const what = itemLabel(item, claim.qty, t);
 
     const run = async (name, action, done) => {
         setBusy(name);
@@ -29,7 +31,7 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
             toast(done);
             onChange();
         } catch (error) {
-            toast(errorText(error), "error");
+            toast(errorText(error, t), "error");
             onChange();
         } finally {
             setBusy("");
@@ -42,10 +44,10 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
     return (
         <article className="rounded-xl bg-white p-4 ring-1 ring-line">
             <div className="flex items-baseline justify-between gap-3">
-                <p className="text-sm font-bold text-muted">{STEP[claim.status]}</p>
+                <p className="text-sm font-bold text-muted">{t(STEP[claim.status])}</p>
                 {claim.status === "CLAIMED" && (
                     <p className={`text-sm font-bold tabular-nums ${countdown.left < 5 * 60000 ? "text-madder" : "text-muted"}`}>
-                        Held for {countdown.text}
+                        {t("trip.held", { time: countdown.text })}
                     </p>
                 )}
             </div>
@@ -53,30 +55,30 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
             <h3 className="mt-1 text-lg font-bold">{what}</h3>
             <p className="text-muted">
                 {claim.status === "RETURNING" ? (
-                    <>Back to <b className="text-ink">{from}</b></>
+                    <>{t("trip.back")} <b className="text-ink">{from}</b></>
                 ) : (
-                    <>From <b className="text-ink">{from}</b> to <b className="text-ink">{to}</b></>
+                    <>{t("trip.from")} <b className="text-ink">{from}</b> {t("trip.to")} <b className="text-ink">{to}</b></>
                 )}
             </p>
 
             {claim.status === "CLAIMED" && (
                 <div className="mt-4">
-                    <p className="mb-1 text-sm text-muted">How many did you actually get?</p>
+                    <p className="mb-1 text-sm text-muted">{t("trip.actual")}</p>
                     <div className="flex flex-wrap items-center gap-2">
-                        <Stepper value={counted} onChange={setCounted} min={1} max={claim.qty} label="Picked up" />
+                        <Stepper value={counted} onChange={setCounted} min={1} max={claim.qty} label={t("trip.collected")} />
                         <Button
                             tone="warm"
                             busy={busy === "pickup"}
-                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted), `Picked up ${itemLabel(item, counted)}`)}
+                            onClick={() => run("pickup", () => claimService.pickup(claim.claimId, counted), t("trip.picked", { items: itemLabel(item, counted, t) }))}
                         >
-                            I picked up {counted}
+                            {t("trip.confirm", { qty: counted })}
                         </Button>
                         <Button
                             tone="danger"
                             busy={busy === "cancel"}
-                            onClick={() => run("cancel", () => claimService.cancel(claim.claimId), "Trip cancelled, the stock is back on the board")}
+                            onClick={() => run("cancel", () => claimService.cancel(claim.claimId), t("trip.cancelled"))}
                         >
-                            Cancel trip
+                            {t("trip.cancel")}
                         </Button>
                     </div>
                 </div>
@@ -84,10 +86,10 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
 
             {claim.status === "PICKED_UP" && change && (
                 <div className="mt-4 rounded-lg bg-wool/15 p-4 ring-1 ring-wool">
-                    <p className="font-bold">{to} now needs fewer.</p>
+                    <p className="font-bold">{t("trip.fewer", { place: to })}</p>
                     <p className="mt-1 text-sm">
-                        {change.dropHere > 0 ? `Drop ${change.dropHere} there as planned. ` : "They don't need this load any more. "}
-                        What should happen to the other {change.surplus}?
+                        {change.dropHere > 0 ? t("trip.drop", { qty: change.dropHere }) : t("trip.none")}
+                        {" "}{t("trip.extra", { qty: change.surplus })}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                         {target && (
@@ -97,19 +99,19 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
                                     run(
                                         "reroute",
                                         () => claimService.resolve(claim.claimId, { choice: "reroute", targetNeedId: target.needId }),
-                                        `Rerouted ${change.surplus} to ${placeName(places, target.shelterId)}`,
+                                        t("trip.rerouted", { qty: change.surplus, place: placeName(places, target.shelterId) }),
                                     )
                                 }
                             >
-                                Take {change.surplus} to {placeName(places, target.shelterId)}
+                                {t("trip.take", { qty: change.surplus, place: placeName(places, target.shelterId) })}
                             </Button>
                         )}
                         <Button
                             tone="quiet"
                             busy={busy === "return"}
-                            onClick={() => run("return", () => claimService.resolve(claim.claimId, { choice: "return" }), `${from} knows ${change.surplus} are coming back`)}
+                            onClick={() => run("return", () => claimService.resolve(claim.claimId, { choice: "return" }), t("trip.notified", { place: from, qty: change.surplus }))}
                         >
-                            Bring {change.surplus} back to {from}
+                            {t("trip.bring", { qty: change.surplus, place: from })}
                         </Button>
                     </div>
                 </div>
@@ -120,27 +122,27 @@ export default function TripCard({ claim, item, places, needsById, onChange }) {
                     className="mt-4 flex flex-wrap items-end gap-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        run("deliver", () => claimService.deliver(claim.claimId, code), `Delivered ${what} to ${to}`);
+                        run("deliver", () => claimService.deliver(claim.claimId, code), t("trip.delivered", { items: what, place: to }));
                     }}
                 >
                     <label className="flex flex-col gap-1 text-sm">
-                        <span className="text-muted">Code from the shelter</span>
+                        <span className="text-muted">{t("trip.codeFrom")}</span>
                         <input
                             value={code}
                             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
                             inputMode="numeric"
-                            placeholder="4 digits"
+                            placeholder={t("trip.digits")}
                             className={`${inputClass} w-32 text-center text-lg font-bold tracking-[0.3em]`}
-                            aria-label="Handoff code"
+                            aria-label={t("trip.code")}
                         />
                     </label>
                     <Button tone="warm" type="submit" busy={busy === "deliver"} disabled={code.length !== 4}>
-                        Hand over
+                        {t("trip.deliver")}
                     </Button>
                 </form>
             )}
 
-            {claim.status === "RETURNING" && <p className="mt-3 text-sm text-muted">{from} will confirm when it's back on their shelf.</p>}
+            {claim.status === "RETURNING" && <p className="mt-3 text-sm text-muted">{t("trip.wait", { place: from })}</p>}
         </article>
     );
 }

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import AppShell from "../../components/layout/AppShell.jsx";
 import ItemForm from "../../components/cards/ItemForm.jsx";
 import NeedCard from "../../components/cards/NeedCard.jsx";
@@ -9,6 +10,7 @@ import { itemLabel, errorText } from "../../utils/format.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
 export default function ShelterHome() {
+    const { t } = useLanguage();
     const toast = useToast();
     const places = usePlaces();
     const needs = useLive(() => needService.mine());
@@ -20,27 +22,27 @@ export default function ShelterHome() {
     const post = async (body) => {
         try {
             await needService.create(body);
-            toast(`Asked for ${itemLabel(body, body.qty)}. Nearby volunteers are being told.`);
+            toast(t("shelter.posted", { items: itemLabel(body, body.qty, t) }));
             needs.reload();
             return true;
         } catch (error) {
-            toast(errorText(error), "error");
+            toast(errorText(error, t), "error");
             return false;
         }
     };
 
     return (
         <AppShell>
-            <PageHeader eyebrow="Shelter" title="Your requests" description="Post what your community needs. Nearby volunteers can claim a pickup, and you can follow each handoff here." />
+            <PageHeader eyebrow={t("common.shelter")} title={t("shelter.title")} description={t("shelter.help")} />
             <div className="grid gap-8 md:grid-cols-[1fr_20rem]">
                 <section className="order-2 md:order-1">
-                    <h2 className="font-display text-xl font-bold text-night">Open requests</h2>
-                    <p className="mt-1 text-sm text-muted">Read the handoff code to the volunteer when they arrive. That's how the delivery gets counted.</p>
+                    <h2 className="font-display text-xl font-bold text-night">{t("shelter.open")}</h2>
+                    <p className="mt-1 text-sm text-muted">{t("shelter.code")}</p>
                     <div className="mt-4 space-y-3">
-                        {needs.loading && <p className="text-muted">Loading…</p>}
-                        {needs.error && <p role="alert" className="text-madder">{errorText(needs.error)} <button className="underline" onClick={needs.reload}>Retry</button></p>}
+                        {needs.loading && <p className="text-muted">{t("common.loading")}</p>}
+                        {needs.error && <p role="alert" className="text-madder">{errorText(needs.error, t)} <button className="underline" onClick={needs.reload}>{t("common.retry")}</button></p>}
                         {!needs.loading && !needs.error && open.length === 0 && (
-                            <p className="rounded-xl bg-white p-5 text-muted ring-1 ring-line">Nothing open. Post what you need and volunteers nearby will see it.</p>
+                            <p className="rounded-xl bg-white p-5 text-muted ring-1 ring-line">{t("shelter.empty")}</p>
                         )}
                         {open.map((n) => (
                             <NeedCard key={n.needId} need={n} places={places} onChange={needs.reload} />
@@ -49,7 +51,7 @@ export default function ShelterHome() {
 
                     {closed.length > 0 && (
                         <>
-                            <h3 className="mt-8 text-lg font-bold">Done</h3>
+                            <h3 className="mt-8 text-lg font-bold">{t("shelter.done")}</h3>
                             <div className="mt-3 space-y-3">
                                 {closed.map((n) => (
                                     <NeedCard key={n.needId} need={n} places={places} onChange={needs.reload} />
@@ -60,10 +62,10 @@ export default function ShelterHome() {
                 </section>
 
                 <section className="order-1 md:order-2">
-                    <h2 className="font-display text-xl font-bold text-night">Post a request</h2>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">Set the quantity and urgency. Your handoff code appears on each request.</p>
+                    <h2 className="font-display text-xl font-bold text-night">{t("shelter.post")}</h2>
+                    <p className="mt-1 text-sm leading-relaxed text-muted">{t("shelter.quantity")}</p>
                     <div className="mt-4">
-                        <ItemForm withUrgency submitText="Post need" onSubmit={post} />
+                        <ItemForm withUrgency submitText={t("shelter.submit")} onSubmit={post} />
                     </div>
                 </section>
             </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import AppShell from "../../components/layout/AppShell.jsx";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
@@ -19,12 +20,13 @@ const REACH = [
     [5, "5 km"],
     [10, "10 km"],
     [20, "20 km"],
-    [null, "Any distance"],
+    [null, "volunteer.any"],
 ];
 
-const DONE_TEXT = { DELIVERED: "Delivered", CANCELLED: "Cancelled", EXPIRED: "Hold ran out", RETURNED: "Returned" };
+const DONE_TEXT = { DELIVERED: "status.delivered", CANCELLED: "status.cancelled", EXPIRED: "status.expired", RETURNED: "status.returned" };
 
 export default function VolunteerHome() {
+    const { t } = useLanguage();
     const { user, setUser } = useAuth();
     const toast = useToast();
     const places = usePlaces();
@@ -56,7 +58,7 @@ export default function VolunteerHome() {
             setUser((current) => ({ ...current, travelKm: updated.travelKm ?? null }));
             setSelected(0);
         } catch (error) {
-            toast(errorText(error), "error");
+            toast(errorText(error, t), "error");
         }
     };
     const widerReach = REACH.find(([km]) => km === null || (maxKm && km > maxKm))?.[0];
@@ -74,9 +76,9 @@ export default function VolunteerHome() {
         setClaiming(suggestion);
         try {
             await claimService.create({ bundleId: suggestion.bundle.bundleId, needId: suggestion.need.needId, qty });
-            toast(`Claimed ${itemLabel(suggestion.need, qty)}. Head to ${placeName(places, suggestion.bundle.providerId)}.`);
+            toast(t("volunteer.claimed", { items: itemLabel(suggestion.need, qty, t), place: placeName(places, suggestion.bundle.providerId) }));
         } catch (error) {
-            toast(errorText(error), "error");
+            toast(errorText(error, t), "error");
         } finally {
             setClaiming(null);
             refreshAll();
@@ -87,7 +89,7 @@ export default function VolunteerHome() {
 
     const pick = suggestions[selected] || suggestions[0];
     const points = [
-        ...(position ? [{ id: "me", ...position, kind: "me", label: "You" }] : []),
+        ...(position ? [{ id: "me", ...position, kind: "me", label: t("volunteer.you") }] : []),
         ...suggestions.flatMap((s, i) => [
             { id: `b-${s.bundle.bundleId}`, lat: s.bundle.lat, lng: s.bundle.lng, kind: "provider", label: placeName(places, s.bundle.providerId), onClick: () => setSelected(i) },
             { id: `n-${s.need.needId}`, lat: s.need.lat, lng: s.need.lng, kind: "shelter", label: placeName(places, s.need.shelterId), onClick: () => setSelected(i) },
@@ -101,10 +103,10 @@ export default function VolunteerHome() {
 
     return (
         <AppShell>
-            <PageHeader eyebrow="Volunteer" title="Find a nearby pickup" description="Choose a request, collect the items, and confirm delivery with the shelter's handoff code." />
+            <PageHeader eyebrow={t("common.volunteer")} title={t("volunteer.title")} description={t("volunteer.help")} />
             {active.length > 0 && (
                 <section className="mb-8">
-                    <h2 className="font-display text-xl font-bold text-night">Your active trips</h2>
+                    <h2 className="font-display text-xl font-bold text-night">{t("volunteer.active")}</h2>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                         {active.map((c) => (
                             <TripCard key={c.claimId} claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} />
@@ -115,19 +117,19 @@ export default function VolunteerHome() {
 
             <section>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="font-display text-xl font-bold text-night">Available nearby</h2>
+                    <h2 className="font-display text-xl font-bold text-night">{t("volunteer.available")}</h2>
                     <p className="text-sm text-muted">
-                        {status === "on" ? "Using your live location" : position ? "Using your last saved location" : "Turn on location to sort by distance"}
+                        {status === "on" ? t("volunteer.live") : position ? t("volunteer.saved") : t("volunteer.enable")}
                         {trackingActive && ["denied", "unavailable"].includes(status) && (
                             <button type="button" className="ml-2 font-bold underline" onClick={retryLocation}>
-                                Retry location
+                                {t("volunteer.retry")}
                             </button>
                         )}
                     </p>
                 </div>
 
                 <fieldset className="mt-3 flex flex-wrap items-center gap-2">
-                    <legend className="mb-1 w-full text-sm font-bold text-muted">How far will you go?</legend>
+                    <legend className="mb-1 w-full text-sm font-bold text-muted">{t("volunteer.reach")}</legend>
                     {REACH.map(([km, label]) => (
                         <button
                             key={label}
@@ -138,10 +140,10 @@ export default function VolunteerHome() {
                                 maxKm === km ? "bg-night text-white ring-night" : "bg-white text-ink ring-line hover:bg-frost"
                             }`}
                         >
-                            {label}
+                            {km === null ? t(label) : label}
                         </button>
                     ))}
-                    <span className="w-full text-xs text-muted">Both trips count: you to the pickup, and the pickup to the shelter.</span>
+                    <span className="w-full text-xs text-muted">{t("volunteer.legs")}</span>
                 </fieldset>
 
                 <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(24rem,.95fr)] lg:gap-6">
@@ -155,25 +157,25 @@ export default function VolunteerHome() {
                             />
                         </div>
                         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2 px-1 text-xs font-medium text-muted">
-                            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-wool-dark" />Collection point</span>
-                            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-madder" />Shelter</span>
-                            {position && <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-night" />You</span>}
+                            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-wool-dark" />{t("common.provider")}</span>
+                            <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-madder" />{t("common.shelter")}</span>
+                            {position && <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-night" />{t("volunteer.you")}</span>}
                         </p>
                     </div>
 
                     <div>
-                        {board.loading && <p className="text-muted">Loading the board…</p>}
-                        {board.error && <p className="font-bold text-madder">{errorText(board.error)}</p>}
+                        {board.loading && <p className="text-muted">{t("volunteer.loading")}</p>}
+                        {board.error && <p className="font-bold text-madder">{errorText(board.error, t)}</p>}
                         {!board.loading && !board.error && suggestions.length === 0 && tooFar === 0 && (
                             <p className="rounded-xl bg-white p-5 text-muted ring-1 ring-line">
-                                No pickups right now. Every open need is covered. You'll get a notification when a shelter asks for more.
+                                {t("volunteer.empty")}
                             </p>
                         )}
                         {!board.loading && !board.error && tooFar > 0 && (
                             <p className="mb-3 rounded-xl bg-white p-4 text-sm text-muted ring-1 ring-line">
-                                {tooFar} {tooFar === 1 ? "pickup is" : "pickups are"} farther than {maxKm} km.{" "}
+                                {t(tooFar === 1 ? "volunteer.farOne" : "volunteer.farMany", { count: tooFar, km: maxKm })}{" "}
                                 <button className="font-bold text-night underline" onClick={() => setReach(widerReach)}>
-                                    {widerReach ? `Show up to ${widerReach} km` : "Show all"}
+                                    {widerReach ? t("volunteer.wider", { km: widerReach }) : t("volunteer.all")}
                                 </button>
                             </p>
                         )}
@@ -198,14 +200,14 @@ export default function VolunteerHome() {
 
             {done.length > 0 && (
                 <section className="mt-10">
-                    <h2 className="text-lg font-bold">Earlier trips</h2>
+                    <h2 className="text-lg font-bold">{t("volunteer.earlier")}</h2>
                     <ul className="mt-2 divide-y divide-line text-sm">
                         {done.map((c) => (
                             <li key={c.claimId} className="flex justify-between gap-3 py-2">
                                 <span>
-                                    {c.qty} to {placeName(places, c.shelterId)}
+                                    {t("volunteer.destination", { qty: c.qty, place: placeName(places, c.shelterId) })}
                                 </span>
-                                <span className="text-muted">{DONE_TEXT[c.status]}</span>
+                                <span className="text-muted">{t(DONE_TEXT[c.status])}</span>
                             </li>
                         ))}
                     </ul>

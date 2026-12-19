@@ -1,3 +1,4 @@
+import { LanguageProvider, useLanguage } from "./context/LanguageContext.jsx";
 import { HashRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { SocketProvider } from "./context/SocketContext.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
@@ -35,10 +36,11 @@ function PrivateRoute() {
 }
 
 function AppRoutes() {
+    const { t } = useLanguage();
     const { user, loading, logout } = useAuth();
-    if (loading) return <p className="p-8 text-muted">Loading…</p>;
+    if (loading) return <p className="p-8 text-muted">{t("common.loading")}</p>;
     if (user && !Object.hasOwn(dashboards, user.role)) {
-        return <div role="alert">This account has no supported role. <button onClick={logout}>Sign out</button></div>;
+        return <div role="alert">{t("common.unsupported")} <button onClick={logout}>{t("common.signOut")}</button></div>;
     }
 
     return (
@@ -63,13 +65,18 @@ function AppRoutes() {
 }
 
 export default function App() {
+    return <LanguageProvider><LocalizedApp /></LanguageProvider>;
+}
+
+function LocalizedApp() {
+    const { t } = useLanguage();
     return (
         <ToastProvider>
             <AuthProvider>
                 {/* Hash routes (/#/volunteer): the host only serves index.html, so reloading any page works */}
                 <HashRouter>
                     <OnboardingProvider>
-                    <Suspense fallback={<p className="p-8 text-muted">Loading…</p>}>
+                    <Suspense fallback={<p className="p-8 text-muted">{t("common.loading")}</p>}>
                         <AppRoutes />
                     </Suspense>
                     </OnboardingProvider>

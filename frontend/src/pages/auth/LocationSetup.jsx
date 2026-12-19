@@ -1,3 +1,5 @@
+import LanguageSwitch from "../../components/ui/LanguageSwitch.jsx";
+import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PlacesMap from "../../components/map/PlacesMap.jsx";
@@ -9,6 +11,7 @@ import { errorText } from "../../utils/format.js";
 import PageHeader from "../../components/ui/PageHeader.jsx";
 
 export default function LocationSetup() {
+    const { t } = useLanguage();
     const { user, setUser, logout } = useAuth();
     const navigate = useNavigate();
     const [lat, setLat] = useState(String(user.lat ?? ""));
@@ -35,7 +38,7 @@ export default function LocationSetup() {
             setFitKey((n) => n + 1);
             setBusy("");
         }, () => {
-            setError("Location unavailable. Tap the map or enter coordinates below.");
+            setError({ key: "location.unavailable" });
             setBusy("");
         }, { timeout: 10000, enableHighAccuracy: true });
     }
@@ -49,7 +52,7 @@ export default function LocationSetup() {
             setUser(current => current?.userId === user.userId ? { ...current, ...updated } : current);
             navigate(home, { replace: true });
         } catch (err) {
-            setError(errorText(err));
+            setError({ cause: err });
         } finally {
             setBusy("");
         }
@@ -57,18 +60,19 @@ export default function LocationSetup() {
 
     return (
         <main className="mx-auto min-h-dvh max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
-            <PageHeader eyebrow="One-time setup" title={`Set your ${user.role === "shelter" ? "shelter" : "collection point"} location`} description="Choose the entrance volunteers should use. The pin is shared with people coordinating pickups and applies to new posts." />
+            <div className="mb-2 flex justify-end"><LanguageSwitch /></div>
+            <PageHeader eyebrow={t("location.setup")} title={t(user.role === "shelter" ? "location.shelter" : "location.provider")} description={t("location.help")} />
             <form onSubmit={save} className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-line sm:p-6">
-                {navigator.geolocation && <Button type="button" tone="quiet" disabled={!!busy} busy={busy === "gps"} onClick={locate}>Use current location</Button>}
-                <p>Tap the map or enter coordinates to place the pin.</p>
+                {navigator.geolocation && <Button type="button" tone="quiet" disabled={!!busy} busy={busy === "gps"} onClick={locate}>{t("location.gps")}</Button>}
+                <p>{t("location.pin")}</p>
                 <PlacesMap fitKey={`${fitKey}-${valid}`} onPick={busy ? undefined : pick} points={valid ? [{ ...point, id: user.userId, kind: user.role, label: user.name }] : []} />
                 <div className="grid grid-cols-2 gap-3">
-                    <Field label="Latitude"><input className={inputClass} required disabled={!!busy} type="number" min="-90" max="90" step="any" value={lat} onChange={e => setLat(e.target.value)} /></Field>
-                    <Field label="Longitude"><input className={inputClass} required disabled={!!busy} type="number" min="-180" max="180" step="any" value={lng} onChange={e => setLng(e.target.value)} /></Field>
+                    <Field label={t("location.lat")}><input className={inputClass} required disabled={!!busy} type="number" min="-90" max="90" step="any" value={lat} onChange={e => setLat(e.target.value)} /></Field>
+                    <Field label={t("location.lng")}><input className={inputClass} required disabled={!!busy} type="number" min="-180" max="180" step="any" value={lng} onChange={e => setLng(e.target.value)} /></Field>
                 </div>
-                {error && <p role="alert" className="text-madder">{error}</p>}
-                <Button type="submit" disabled={!valid || !!busy} busy={busy === "save"}>Save location</Button>
-                <Button type="button" tone="quiet" disabled={!!busy} onClick={editing ? () => navigate(home) : logout}>{editing ? "Cancel" : "Sign out"}</Button>
+                {error && <p role="alert" className="text-madder">{error.key ? t(error.key) : errorText(error.cause, t)}</p>}
+                <Button type="submit" disabled={!valid || !!busy} busy={busy === "save"}>{t("location.save")}</Button>
+                <Button type="button" tone="quiet" disabled={!!busy} onClick={editing ? () => navigate(home) : logout}>{editing ? t("common.cancel") : t("common.signOut")}</Button>
             </form>
         </main>
     );

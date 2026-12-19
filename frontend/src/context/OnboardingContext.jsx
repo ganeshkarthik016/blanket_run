@@ -1,3 +1,5 @@
+import LanguageSwitch from "../components/ui/LanguageSwitch.jsx";
+import { useLanguage } from "./LanguageContext.jsx";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext.jsx";
 import Button from "../components/ui/Button.jsx";
@@ -7,23 +9,23 @@ const STORAGE_PREFIX = "blanket-run:onboarding:v1:";
 
 const SLIDES = {
     provider: [
-        ["Welcome to Blanket Run", "Your blankets and useful items can reach neighbors who need them through nearby shelters and volunteers.", "heart"],
-        ["Add your donations", "Choose the item and size, then record how many are ready. Available stock becomes visible for matching pickups.", "box"],
-        ["Set your collection point", "Choose the entrance volunteers should use. A clear location helps them find and collect your donations.", "pin"],
-        ["Track your contribution", "Follow what is on the shelf, claimed, in transit, delivered, or written off from your stock cards.", "chart"],
+        ["tour.welcome", "tour.welcomeHelp", "heart"],
+        ["tour.donate", "tour.donateHelp", "box"],
+        ["tour.pin", "tour.pinHelp", "pin"],
+        ["tour.track", "tour.trackHelp", "chart"],
     ],
     shelter: [
-        ["Welcome to Blanket Run", "Let nearby collection points and volunteers know what your community needs.", "heart"],
-        ["Manage your needs", "Post the item, quantity, and urgency. Update or cancel a request as your situation changes.", "list"],
-        ["Receive donations", "Volunteers claim matching stock and bring it from a collection point to your shelter.", "route"],
-        ["Confirm handoffs", "Give the volunteer the four-digit code on your request when the items arrive. The delivery is counted after confirmation.", "check"],
+        ["tour.welcome", "tour.shelterHelp", "heart"],
+        ["tour.manage", "tour.manageHelp", "list"],
+        ["tour.receive", "tour.receiveHelp", "route"],
+        ["tour.handoff", "tour.handoffHelp", "check"],
     ],
     volunteer: [
-        ["Welcome, Volunteer!", "You connect available donations with shelters that need them, one local pickup at a time.", "heart"],
-        ["Find nearby pickups", "Use the map and pickup cards to compare collection points, shelter requests, distance, and estimated trip time.", "map"],
-        ["Claim a pickup", "Choose a quantity up to the available amount and claim the task to reserve it for your trip.", "hand"],
-        ["Collect the items", "Go to the collection point and confirm the number you actually picked up in your active trip.", "box"],
-        ["Deliver to the shelter", "Take the items to the shelter. Enter the four-digit handoff code they provide to confirm delivery.", "check"],
+        ["tour.volunteer", "tour.volunteerHelp", "heart"],
+        ["tour.nearby", "tour.nearbyHelp", "map"],
+        ["tour.claim", "tour.claimHelp", "hand"],
+        ["tour.collect", "tour.collectHelp", "box"],
+        ["tour.deliver", "tour.deliverHelp", "check"],
     ],
 };
 
@@ -44,6 +46,7 @@ function SlideIcon({ name }) {
 }
 
 function OnboardingModal({ role, onClose }) {
+    const { t } = useLanguage();
     const slides = SLIDES[role] || SLIDES.volunteer;
     const [index, setIndex] = useState(0);
     const titleId = "onboarding-title";
@@ -59,26 +62,27 @@ function OnboardingModal({ role, onClose }) {
         <div className="fixed inset-0 z-[1200] flex items-center justify-center overflow-y-auto bg-night/70 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
             <section role="dialog" aria-modal="true" aria-labelledby={titleId} className="my-auto w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-white/20">
                 <div className="relative bg-night px-6 pb-8 pt-7 text-white sm:px-9 sm:pb-10 sm:pt-9">
-                    <button type="button" onClick={onClose} className="absolute right-4 top-4 rounded-lg px-3 py-2 text-sm font-bold text-white/70 hover:bg-white/10 hover:text-white" aria-label="Skip introduction">Skip</button>
-                    <p className="text-xs font-bold uppercase tracking-[.18em] text-wool">A quick introduction</p>
+                    <LanguageSwitch />
+                    <button type="button" onClick={onClose} className="absolute right-4 top-4 rounded-lg px-3 py-2 text-sm font-bold text-white/70 hover:bg-white/10 hover:text-white" aria-label={t("tour.skipLabel")}>{t("tour.skip")}</button>
+                    <p className="text-xs font-bold uppercase tracking-[.18em] text-wool">{t("tour.intro")}</p>
                     <div key={index} className="mt-8 animate-[fade-in_.2s_ease-out]">
                         <div className="grid h-20 w-20 place-items-center rounded-2xl bg-wool/15 text-wool"><SlideIcon name={slide[2]} /></div>
-                        <h2 id={titleId} className="mt-6 font-display text-3xl font-extrabold sm:text-4xl">{slide[0]}</h2>
-                        <p className="mt-3 max-w-lg text-base leading-relaxed text-white/75">{slide[1]}</p>
+                        <h2 id={titleId} className="mt-6 font-display text-3xl font-extrabold sm:text-4xl">{t(slide[0])}</h2>
+                        <p className="mt-3 max-w-lg text-base leading-relaxed text-white/75">{t(slide[1])}</p>
                     </div>
                 </div>
                 <div className="px-5 py-5 sm:px-9 sm:py-6">
                     <div className="mb-5 flex items-center justify-between gap-4">
-                        <p className="text-sm font-bold text-muted">{index + 1} <span className="font-normal">of {slides.length}</span></p>
-                        <div className="flex gap-1.5" aria-label={`Slide ${index + 1} of ${slides.length}`}>
+                        <p className="text-sm font-bold text-muted">{index + 1} <span className="font-normal">{t("tour.of", { total: slides.length })}</span></p>
+                        <div className="flex gap-1.5" aria-label={t("tour.slide", { number: index + 1, total: slides.length })}>
                             {slides.map((_, dot) => <span key={dot} className={`h-2 rounded-full ${dot === index ? "w-7 bg-wool-dark" : "w-2 bg-line"}`} />)}
                         </div>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                        <Button type="button" tone="quiet" onClick={() => setIndex((value) => Math.max(0, value - 1))} disabled={index === 0}>Previous</Button>
+                        <Button type="button" tone="quiet" onClick={() => setIndex((value) => Math.max(0, value - 1))} disabled={index === 0}>{t("tour.previous")}</Button>
                         {index === slides.length - 1
-                            ? <Button type="button" tone="warm" onClick={onClose}>Finish</Button>
-                            : <Button type="button" onClick={() => setIndex((value) => Math.min(slides.length - 1, value + 1))}>Next <span aria-hidden="true">→</span></Button>}
+                            ? <Button type="button" tone="warm" onClick={onClose}>{t("tour.finish")}</Button>
+                            : <Button type="button" onClick={() => setIndex((value) => Math.min(slides.length - 1, value + 1))}>{t("tour.next")} <span aria-hidden="true">→</span></Button>}
                     </div>
                 </div>
             </section>

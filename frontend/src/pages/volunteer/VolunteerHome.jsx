@@ -56,6 +56,8 @@ export default function VolunteerHome() {
     const source = trackingActive
         ? (status === "on" ? "live" : status === "uploadFailed" ? "upload" : unavailable ? "offline" : "wait")
         : here.position ? "here" : home ? "home" : last ? "last" : unavailable ? "denied" : "wait";
+    // Start the Navigate route from where you really are; home area and last stop are only guesses
+    const youAreHere = source === "live" ? position : source === "here" ? here.position : null;
 
     // Reload the board when you've moved ~100 m, not on every GPS tick
     const near = position ? { lat: +position.lat.toFixed(3), lng: +position.lng.toFixed(3) } : null;
@@ -160,7 +162,7 @@ export default function VolunteerHome() {
                                 onClick={() => setFocus(c.claimId)}
                                 className={`rounded-xl ${focusedTrip?.claimId === c.claimId ? "ring-2 ring-wool" : ""}`}
                             >
-                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} onDelivered={setDelivered} />
+                                <TripCard claim={c} item={itemFor(c)} places={places} needsById={needsById} onChange={refreshAll} onDelivered={setDelivered} start={youAreHere} />
                             </div>
                         ))}
                     </div>
@@ -266,6 +268,7 @@ export default function VolunteerHome() {
                                         onSelect={() => selectSuggestion(i)}
                                         onClaim={claim}
                                         busy={claiming === s}
+                                        start={youAreHere}
                                     />
                                 ))}
                             </ul>

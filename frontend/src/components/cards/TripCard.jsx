@@ -13,7 +13,7 @@ const STEP = { CLAIMED: "trip.go", PICKED_UP: "trip.road", RETURNING: "trip.retu
 
 // One active trip for the volunteer. item: { itemType, category } of the bundle.
 // onDelivered({ items, place }): the page shows the thank-you, since this card leaves the list right away
-export default function TripCard({ claim, item, places, needsById, onChange, onDelivered }) {
+export default function TripCard({ claim, item, places, needsById, onChange, onDelivered, start }) {
     const { t } = useLanguage();
     const toast = useToast();
     const [busy, setBusy] = useState("");
@@ -84,7 +84,7 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
             </p>
             {canNavigate && (
                 <a
-                    href={directionsUrl(navigationStops)}
+                    href={directionsUrl(navigationStops, start)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-sm font-bold text-ink ring-1 ring-line transition-colors hover:bg-frost focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wool-dark"

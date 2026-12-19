@@ -78,11 +78,14 @@ const hasValidCoordinate = (value) =>
 export const hasValidCoordinates = (point) =>
     !!point && hasValidCoordinate(point.lat) && hasValidCoordinate(point.lng);
 
-export const directionsUrl = (stops) => {
+// start: where the volunteer is right now. Without it Google Maps picks the start itself,
+// which on a laptop can be the first stop instead of you.
+export const directionsUrl = (stops, start) => {
     const [destination, ...rest] = [...stops].reverse();
     const waypoints = rest.reverse().map((p) => `${p.lat},${p.lng}`).join("|");
+    const origin = hasValidCoordinates(start) ? `&origin=${Number(start.lat).toFixed(5)},${Number(start.lng).toFixed(5)}` : "";
 
-    return `https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}`
+    return `https://www.google.com/maps/dir/?api=1${origin}&destination=${destination.lat},${destination.lng}`
         + (waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : "")
         + "&travelmode=driving";
 };

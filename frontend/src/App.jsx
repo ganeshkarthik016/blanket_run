@@ -54,7 +54,7 @@ function AppRoutes() {
                         user?.role === role ? <Dashboard /> : <Navigate to={`/${user?.role}`} replace />
                     } />
                 ))}
-                <Route path="/location" element={user?.role === "volunteer" ? <Navigate to="/volunteer" replace /> : <LocationSetup />} />
+                <Route path="/location" element={<LocationSetup />} />
                 {conf.demoMode && <Route path="/race" element={<RaceTest />} />}
             </Route>
             <Route path="*" element={<Navigate to={user ? `/${user.role}` : "/login"} replace />} />

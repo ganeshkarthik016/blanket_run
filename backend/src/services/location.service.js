@@ -114,15 +114,32 @@ const saveLocation = async (userId, lat, lng) => {
     return location;
 };
 
+// Where to alert a volunteer from: a fresh live position (from a recent delivery), else their home area.
+// The home area is set on purpose by the volunteer, so it doesn't go stale.
+const alertPosition = (volunteer) => {
+    if (hasFreshLocation(volunteer.lastSeenAt) && Number.isFinite(volunteer.lastLat) && Number.isFinite(volunteer.lastLng)) {
+        return { lat: volunteer.lastLat, lng: volunteer.lastLng };
+    }
+    if (Number.isFinite(volunteer.homeLat) && Number.isFinite(volunteer.homeLng)) {
+        return { lat: volunteer.homeLat, lng: volunteer.homeLng };
+    }
+    return null;
+};
+
 const findNearby = async (point, km) => {
     const volunteers = await User.find({ role: ROLES.VOLUNTEER });
 
     return volunteers
         .map((volunteer) => {
-            const position = hasFreshLocation(volunteer.lastSeenAt) ? volunteer.lastPosition() : null;
+            const position = alertPosition(volunteer);
             return position ? { volunteer, km: haversineKm(point, position) } : null;
         })
-        .filter((entry) => entry && entry.km <= km)
+        // A volunteer who set how far they travel is reached by their own limit (road km), others by `km`
+        .filter((entry) => {
+            if (!entry) return false;
+            const { travelKm } = entry.volunteer;
+            return Number.isFinite(travelKm) ? entry.km * 1.4 <= travelKm : entry.km <= km;
+        })
         .sort((a, b) => a.km - b.km)
         .map((entry) => entry.volunteer);
 };

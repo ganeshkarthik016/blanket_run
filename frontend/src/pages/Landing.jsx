@@ -19,6 +19,7 @@ export default function Landing() {
                 </Link>
                 <LanguageSwitch />
                 <nav aria-label={t("landing.nav")} className="flex items-center gap-3">
+                    <Link to="/impact" className="rounded-lg px-3 py-2 text-sm font-bold text-night hover:bg-white">{t("landing.impact")}</Link>
                     <Link to="/login" className="rounded-lg px-3 py-2 text-sm font-bold text-night hover:bg-white">{t("common.signIn")}</Link>
                     <Link to="/register" className="hidden min-h-11 items-center justify-center rounded-lg bg-night px-4 text-sm font-bold text-white hover:bg-night-soft sm:inline-flex">{t("landing.join")}</Link>
                     <Link to="/register" className="rounded-lg bg-wool px-3 py-2 text-sm font-bold text-night sm:hidden">{t("landing.short")}</Link>

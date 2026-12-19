@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App.jsx";
-import { meService } from "./services/index.js";
+import { meService, statsService } from "./services/index.js";
 import api from "./services/api.js";
 import { resetPassword, confirmResetPassword, signIn, signUp, confirmSignUp, resendSignUpCode } from "aws-amplify/auth";
 
@@ -175,4 +175,17 @@ it("switches the registration form and confirmation text without losing email or
     } finally {
         document.cookie = "br-language=; Max-Age=0; Path=/";
     }
+});
+
+it("lets guests open the public impact page with real numbers", async () => {
+    vi.spyOn(meService, "get").mockRejectedValue(new Error("signed out"));
+    vi.spyOn(statsService, "get").mockResolvedValue({
+        blanketsDelivered: 42, jacketsDelivered: 7, deliveries: 5, sheltersHelped: 2, volunteersActive: 3,
+        avgDeliveryMin: 18, urgentOpen: 1, stockMismatches: 0, updatedAt: new Date().toISOString(),
+    });
+    open("/impact");
+    await screen.findByText("What we've moved so far");
+    await screen.findByText("42");
+    expect(screen.getByText("stock mismatches")).toBeTruthy();
+    expect(route()).toBe("/impact");
 });

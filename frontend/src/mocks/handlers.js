@@ -100,6 +100,26 @@ const routes = [
     ],
     [
         "GET",
+        "/stats",
+        () => {
+            const delivered = db.claims.filter((c) => c.status === "DELIVERED");
+            const typeOf = (c) => db.bundles.find((b) => b.bundleId === c.bundleId)?.itemType;
+            const sum = (type) => delivered.filter((c) => typeOf(c) === type).reduce((n, c) => n + c.qty, 0);
+            return {
+                blanketsDelivered: sum("blanket"),
+                jacketsDelivered: sum("jacket"),
+                deliveries: delivered.length,
+                sheltersHelped: new Set(delivered.map((c) => c.shelterId)).size,
+                volunteersActive: new Set(delivered.map((c) => c.volunteerId)).size,
+                avgDeliveryMin: delivered.length ? 18 : null,
+                urgentOpen: db.needs.filter((n) => n.status === "OPEN" && n.urgency === "URGENT").length,
+                stockMismatches: 0,
+                updatedAt: new Date().toISOString(),
+            };
+        },
+    ],
+    [
+        "GET",
         "/places",
         () =>
             db.users

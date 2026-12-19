@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import Login from "./pages/auth/Login.jsx";
 import Landing from "./pages/Landing.jsx";
+import Impact from "./pages/Impact.jsx";
 import { OnboardingProvider } from "./context/OnboardingContext.jsx";
 import { lazy, Suspense } from "react";
 import conf from "./conf/conf.js";
@@ -46,6 +47,7 @@ function AppRoutes() {
     return (
         <Routes>
             <Route path="/" element={user ? <Navigate to={`/${user.role}`} replace /> : <Landing />} />
+            <Route path="/impact" element={<Impact />} />
             <Route element={<PublicRoute />}>
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Login />} />

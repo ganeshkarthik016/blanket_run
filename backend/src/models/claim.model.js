@@ -95,7 +95,8 @@ claimSchema.methods.isOverdue = function (now = Date.now()) {
 claimSchema.methods.view = function (role) {
     const { pickupCode, pickupAttempts = 0, ...rest } = this.toObject();
     const shown = { ...rest, deliverBy: this.dueAt() ?? undefined, overdue: this.isOverdue() };
-    if (role === "provider" && this.status === CLAIM_STATUS.CLAIMED && pickupCode) {
+    // Pickup and return both use the collection point's code
+    if (role === "provider" && [CLAIM_STATUS.CLAIMED, CLAIM_STATUS.RETURNING].includes(this.status) && pickupCode) {
         shown.pickupLocked = pickupAttempts >= LIMITS.PICKUP_ATTEMPTS;
         if (!shown.pickupLocked) shown.pickupCode = pickupCode;
     }

@@ -22,6 +22,7 @@ import {
     notifyReturnComing,
     notifyBoardChanged,
     notifyNotDelivered,
+    notifyClaimUpdated,
 } from "./notify.service.js";
 
 // Every change to stock or need quantities lives here, each one a single TransactWriteItems
@@ -529,7 +530,8 @@ const refreshPickup = async (providerId, claimId) => {
 
 // Same rules as the shelter's handoff code: a wrong code counts one try in a conditional write,
 // and the last try locks it until the collection point replaces it.
-const checkPickupCode = async (claimDoc, code) => {
+// status: CLAIMED at pickup, RETURNING when the volunteer brings extras back
+const checkPickupCode = async (claimDoc, code, status = CLAIM_STATUS.CLAIMED) => {
     if (!claimDoc.pickupCode) return; // trips claimed before pickup codes existed
     if (!code) throw new apiError(400, "Enter the code from the collection point", "PICKUP_CODE_NEEDED");
     if ((claimDoc.pickupAttempts || 0) >= LIMITS.PICKUP_ATTEMPTS) {
@@ -546,7 +548,7 @@ const checkPickupCode = async (claimDoc, code) => {
             ConditionExpression: "#st = :claimed AND pickupCode = :code AND (attribute_not_exists(pickupAttempts) OR pickupAttempts < :max)",
             ExpressionAttributeNames: { "#st": "status" },
             ExpressionAttributeValues: {
-                ":zero": 0, ":one": 1, ":now": nowIso(), ":claimed": CLAIM_STATUS.CLAIMED,
+                ":zero": 0, ":one": 1, ":now": nowIso(), ":claimed": status,
                 ":code": claimDoc.pickupCode, ":max": LIMITS.PICKUP_ATTEMPTS,
             },
             ReturnValues: "UPDATED_NEW",
@@ -555,7 +557,7 @@ const checkPickupCode = async (claimDoc, code) => {
     } catch (error) {
         if (error.name !== "ConditionalCheckFailedException") throw error;
         const fresh = await Claim.findById(claimDoc.claimId);
-        if (fresh?.status !== CLAIM_STATUS.CLAIMED) throw notActive(fresh);
+        if (fresh?.status !== status) throw notActive(fresh);
         throw new apiError(409, "Check the current code with the collection point", "PICKUP_CODE_CHANGED");
     }
     if (!attemptsLeft) {
@@ -646,7 +648,8 @@ const pickup = async (volunteerId, claimId, counted, code) => {
 // The old code and the lock are checked in the write so two resets cannot both succeed.
 const resetPickupCode = async (providerId, claimId) => {
     const claimDoc = await getOwnClaim(claimId, providerId, "providerId");
-    if (claimDoc.status !== CLAIM_STATUS.CLAIMED || !claimDoc.pickupCode) throw notActive(claimDoc);
+    const withCode = [CLAIM_STATUS.CLAIMED, CLAIM_STATUS.RETURNING];
+    if (!withCode.includes(claimDoc.status) || !claimDoc.pickupCode) throw notActive(claimDoc);
     let replacement = handoffCode();
     while (replacement === claimDoc.pickupCode) replacement = handoffCode();
     try {
@@ -657,7 +660,7 @@ const resetPickupCode = async (providerId, claimId) => {
             ConditionExpression: "providerId = :owner AND #st = :claimed AND pickupCode = :old AND pickupAttempts >= :max",
             ExpressionAttributeNames: { "#st": "status" },
             ExpressionAttributeValues: {
-                ":owner": providerId, ":claimed": CLAIM_STATUS.CLAIMED, ":old": claimDoc.pickupCode,
+                ":owner": providerId, ":claimed": claimDoc.status, ":old": claimDoc.pickupCode,
                 ":next": replacement, ":max": LIMITS.PICKUP_ATTEMPTS, ":zero": 0, ":now": nowIso(),
             },
         }));
@@ -993,8 +996,8 @@ const resolveChange = async (volunteerId, claimId, choice, targetNeedId) => {
         items.push(
             claimItem(claimDoc, CLAIM_STATUS.PICKED_UP, {
                 set: target
-                    ? { needId: target.needId, shelterId: target.shelterId }
-                    : { status: CLAIM_STATUS.RETURNING },
+                    ? { needId: target.needId, shelterId: target.shelterId, deliverBy: Date.now() + LIMITS.DELIVERY_WINDOW_MS }
+                    : { status: CLAIM_STATUS.RETURNING, pickupCode: handoffCode(), pickupAttempts: 0, deliverBy: Date.now() + LIMITS.DELIVERY_WINDOW_MS },
                 remove: ["pendingChange"],
                 conditions: ["qty = :q"],
                 values: { ":q": claimDoc.qty },
@@ -1040,6 +1043,8 @@ const resolveChange = async (volunteerId, claimId, choice, targetNeedId) => {
             pickedUpAt: claimDoc.pickedUpAt,
             deliverBy: Date.now() + LIMITS.DELIVERY_WINDOW_MS,
             parentClaimId: claimId,
+            // A return is finished with the collection point's code, the same way as a pickup
+            ...(!target && { pickupCode: handoffCode(), pickupAttempts: 0 }),
         });
         items.push(await child.toTxPut());
         items.push(updateItem(User, { userId: volunteerId }, { change: { activeClaims: 1 } }));
@@ -1081,13 +1086,33 @@ const resolveChange = async (volunteerId, claimId, choice, targetNeedId) => {
     return { claim: updated, child };
 };
 
-// RETURNING -> RETURNED: the extra is back on the shelf
-const confirmReturn = async (providerId, claimId) => {
-    const claimDoc = await getOwnClaim(claimId, providerId, "providerId");
-    if (claimDoc.status !== CLAIM_STATUS.RETURNING) throw notActive(claimDoc);
+// Where the extra can go: the nearest open requests for the same item with room for all of it
+const rerouteOptions = async (volunteerId, claimId, from) => {
+    const claimDoc = await getOwnClaim(claimId, volunteerId);
+    if (claimDoc.status !== CLAIM_STATUS.PICKED_UP || !claimDoc.pendingChange) throw notActive(claimDoc);
+    const need = await Need.findById(claimDoc.needId);
+    const start = from || need;
+    const options = await Need.findOpenByItem(need.itemKey);
+    return options
+        .filter((option) => option.needId !== need.needId && option.qtyOpen >= claimDoc.pendingChange.surplus)
+        .map((option) => ({
+            needId: option.needId,
+            shelterId: option.shelterId,
+            qtyOpen: option.qtyOpen,
+            urgency: option.urgency,
+            lat: option.lat,
+            lng: option.lng,
+            km: Math.round(roadKm(start, option) * 10) / 10,
+        }))
+        .sort((a, b) => a.km - b.km)
+        .slice(0, 3);
+};
 
+// RETURNING -> RETURNED: the extra is back on the shelf and on the board again
+const finishReturn = async (claimDoc, actorId, codeChecks = { conditions: [], values: {} }) => {
+    const { claimId } = claimDoc;
     const items = [
-        claimItem(claimDoc, CLAIM_STATUS.RETURNING, { set: { status: CLAIM_STATUS.RETURNED } }),
+        claimItem(claimDoc, CLAIM_STATUS.RETURNING, { set: { status: CLAIM_STATUS.RETURNED }, ...codeChecks }),
         updateItem(Bundle, { bundleId: claimDoc.bundleId }, { change: { inTransit: -claimDoc.qty, available: claimDoc.qty } }),
         updateItem(User, { userId: claimDoc.volunteerId }, { change: { activeClaims: -1 } }),
         await new StockMovement({
@@ -1096,18 +1121,43 @@ const confirmReturn = async (providerId, claimId) => {
             to: "available",
             qty: claimDoc.qty,
             claimId,
-            actorId: providerId,
+            actorId,
             reason: MOVE_REASONS.RETURN,
         }).toTxPut(),
     ];
 
     await runTransaction(items, async (failed) => {
-        if (failed === 0) return notActive(await Claim.findById(claimId));
+        if (failed !== 0) return null;
+        const fresh = await Claim.findById(claimId);
+        if (fresh?.status === CLAIM_STATUS.RETURNING && fresh.pickupCode !== claimDoc.pickupCode) {
+            return new apiError(409, "Check the current code with the collection point", "PICKUP_CODE_CHANGED");
+        }
+        return notActive(fresh);
     });
 
     const updated = await Claim.findById(claimId);
+    await notifyClaimUpdated(updated);
     await notifyNewStock(await Bundle.findById(claimDoc.bundleId));
     return updated;
+};
+
+// The volunteer is back at the collection point and enters its return code
+const returnWithCode = async (volunteerId, claimId, code) => {
+    const claimDoc = await getOwnClaim(claimId, volunteerId);
+    if (claimDoc.status !== CLAIM_STATUS.RETURNING) throw notActive(claimDoc);
+    if (!claimDoc.pickupCode) throw new apiError(409, "Ask the collection point to confirm the return", "RETURN_CONFIRM_NEEDED");
+    await checkPickupCode(claimDoc, code, CLAIM_STATUS.RETURNING);
+    return finishReturn(claimDoc, volunteerId, {
+        conditions: ["pickupCode = :pc", "pickupAttempts < :pmax"],
+        values: { ":pc": code, ":pmax": LIMITS.PICKUP_ATTEMPTS },
+    });
+};
+
+// The collection point confirms a return itself (returns started before return codes existed)
+const confirmReturn = async (providerId, claimId) => {
+    const claimDoc = await getOwnClaim(claimId, providerId, "providerId");
+    if (claimDoc.status !== CLAIM_STATUS.RETURNING) throw notActive(claimDoc);
+    return finishReturn(claimDoc, providerId);
 };
 
 // Shelf has fewer than the app says: available -> adjusted, with a reason
@@ -1150,6 +1200,8 @@ export {
     resetHandoff,
     resetPickupCode,
     reportNotDelivered,
+    rerouteOptions,
+    returnWithCode,
     changeNeed,
     resolveChange,
     confirmReturn,

@@ -79,13 +79,13 @@ export default function BundleCard({ bundle, places, onChange }) {
                                 <b>{c.qty}</b> {t(TRIP_TEXT[c.status])} {c.status === "PICKED_UP" && placeName(places, c.shelterId)}
                                 {c.overdue && <OverdueBadge />}
                             </span>
-                            {c.status === "CLAIMED" && c.pickupCode && (
-                                <span className="text-right" title={t("stock.pickupHelp")}>
-                                    <span className="block text-xs text-muted">{t("stock.pickupCode")}</span>
+                            {c.pickupCode && (
+                                <span className="text-right" title={t(c.status === "RETURNING" ? "stock.returnHelp" : "stock.pickupHelp")}>
+                                    <span className="block text-xs text-muted">{t(c.status === "RETURNING" ? "stock.returnCode" : "stock.pickupCode")}</span>
                                     <span className="font-display text-2xl font-extrabold tracking-[0.15em]">{c.pickupCode}</span>
                                 </span>
                             )}
-                            {c.status === "CLAIMED" && c.pickupLocked && (
+                            {c.pickupLocked && (
                                 <span className="text-right">
                                     <span className="block text-sm font-bold text-madder">{t("stock.pickupLocked")}</span>
                                     <Button
@@ -111,7 +111,7 @@ export default function BundleCard({ bundle, places, onChange }) {
                                     {t(c.status === "RETURNING" ? "trip.reportReturn" : "trip.report")}
                                 </Button>
                             )}
-                            {c.status === "RETURNING" && (
+                            {c.status === "RETURNING" && !c.pickupCode && !c.pickupLocked && (
                                 <Button
                                     tone="warm"
                                     busy={busy === c.claimId}

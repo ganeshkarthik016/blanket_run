@@ -469,7 +469,15 @@ export const strings = {
         "receipt.minutes": "{n} min",
         "receipt.verified": "Picked up with the collection point's code and handed over with the shelter's code",
         "receipt.open": "Receipt",
-        "receipt.done": "Done"
+        "receipt.done": "Done",
+        "trip.takeKm": "Take {qty} to {place} · {km} km",
+        "trip.noOther": "No other shelter nearby needs these right now.",
+        "trip.returnCode": "Return code from {place}",
+        "trip.returnHelp": "At {place}, ask for the return code and enter it here. The items go straight back on the board.",
+        "trip.returnDone": "I returned {qty}",
+        "stock.returnCode": "Return code",
+        "stock.returnHelp": "Tell the volunteer this code when they bring the items back.",
+        "error.RETURN_CONFIRM_NEEDED": "Ask the collection point to confirm the return."
     },
     "hi": {
         "common.volunteer": "वॉलंटियर",
@@ -941,6 +949,14 @@ export const strings = {
         "receipt.minutes": "{n} मिनट",
         "receipt.verified": "संग्रह केंद्र के कोड से सामान लिया गया और रैन बसेरे के कोड से सौंपा गया",
         "receipt.open": "रसीद",
-        "receipt.done": "ठीक है"
+        "receipt.done": "ठीक है",
+        "trip.takeKm": "{qty} {place} ले जाएँ · {km} किमी",
+        "trip.noOther": "अभी पास के किसी और रैन बसेरे को इनकी ज़रूरत नहीं है।",
+        "trip.returnCode": "{place} से मिला वापसी कोड",
+        "trip.returnHelp": "{place} पहुँचकर वापसी कोड माँगें और यहाँ डालें। सामान तुरंत फिर से बोर्ड पर आ जाएगा।",
+        "trip.returnDone": "मैंने {qty} लौटा दिए",
+        "stock.returnCode": "वापसी कोड",
+        "stock.returnHelp": "सामान वापस लाने पर वॉलंटियर को यह कोड बताएँ।",
+        "error.RETURN_CONFIRM_NEEDED": "संग्रह केंद्र से वापसी की पुष्टि करने को कहें।"
     }
 };

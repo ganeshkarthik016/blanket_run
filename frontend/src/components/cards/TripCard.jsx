@@ -1,5 +1,6 @@
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useState } from "react";
+import { useLive } from "../../hooks/useLive.js";
 import { claimService } from "../../services/index.js";
 import { useCountdown } from "../../hooks/useCountdown.js";
 import { useToast } from "../../context/ToastContext.jsx";
@@ -20,6 +21,7 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
     const [counted, setCounted] = useState(claim.qty);
     const [code, setCode] = useState("");
     const [pickupCode, setPickupCode] = useState("");
+    const [returnCode, setReturnCode] = useState("");
     const countdown = useCountdown(claim.status === "CLAIMED" ? claim.claimExpiresAt : null);
 
     const from = placeName(places, claim.providerId);
@@ -69,7 +71,11 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
     const change = claim.pendingChange;
     const onTheWay = claim.status === "PICKED_UP" || claim.status === "RETURNING";
     const dueTime = claim.deliverBy ? new Date(claim.deliverBy).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
-    const target = change?.suggestedNeedId && needsById[change.suggestedNeedId];
+    const options = useLive(
+        () => (change ? claimService.rerouteOptions(claim.claimId, start) : Promise.resolve([])),
+        { deps: [claim.claimId, change?.surplus], pollMs: 30000 },
+    );
+    const nearby = options.data || [];
 
     return (
         <article className="rounded-xl bg-white p-4 ring-1 ring-line">
@@ -154,20 +160,22 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
                         {" "}{t("trip.extra", { qty: change.surplus })}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                        {target && (
+                        {nearby.map((option) => (
                             <Button
-                                busy={busy === "reroute"}
+                                key={option.needId}
+                                busy={busy === "reroute" + option.needId}
                                 onClick={() =>
                                     run(
-                                        "reroute",
-                                        () => claimService.resolve(claim.claimId, { choice: "reroute", targetNeedId: target.needId }),
-                                        t("trip.rerouted", { qty: change.surplus, place: placeName(places, target.shelterId) }),
+                                        "reroute" + option.needId,
+                                        () => claimService.resolve(claim.claimId, { choice: "reroute", targetNeedId: option.needId }),
+                                        t("trip.rerouted", { qty: change.surplus, place: placeName(places, option.shelterId) }),
                                     )
                                 }
                             >
-                                {t("trip.take", { qty: change.surplus, place: placeName(places, target.shelterId) })}
+                                {t("trip.takeKm", { qty: change.surplus, place: placeName(places, option.shelterId), km: option.km })}
                             </Button>
-                        )}
+                        ))}
+                        {options.data && nearby.length === 0 && <p className="w-full text-sm text-muted">{t("trip.noOther")}</p>}
                         <Button
                             tone="quiet"
                             busy={busy === "return"}
@@ -204,7 +212,33 @@ export default function TripCard({ claim, item, places, needsById, onChange, onD
                 </form>
             )}
 
-            {claim.status === "RETURNING" && <p className="mt-3 text-sm text-muted">{t("trip.wait", { place: from })}</p>}
+            {claim.status === "RETURNING" && (
+                <form
+                    className="mt-4 space-y-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        run("returned", () => claimService.returnItems(claim.claimId, returnCode), t("stock.returned", { qty: claim.qty }));
+                    }}
+                >
+                    <p className="text-sm text-muted">{t("trip.returnHelp", { place: from })}</p>
+                    <div className="flex flex-wrap items-end gap-3">
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span className="text-muted">{t("trip.returnCode", { place: from })}</span>
+                            <input
+                                value={returnCode}
+                                onChange={(e) => setReturnCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                                inputMode="numeric"
+                                placeholder={t("trip.digits")}
+                                className={`${inputClass} w-32 text-center text-lg font-bold tracking-[0.3em]`}
+                                aria-label={t("trip.returnCode", { place: from })}
+                            />
+                        </label>
+                        <Button tone="warm" type="submit" busy={busy === "returned"} disabled={returnCode.length !== 4}>
+                            {t("trip.returnDone", { qty: claim.qty })}
+                        </Button>
+                    </div>
+                </form>
+            )}
         </article>
     );
 }

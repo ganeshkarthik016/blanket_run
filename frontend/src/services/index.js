@@ -48,6 +48,8 @@ export const claimService = {
     confirmReturn: (id) => api.post(`/claims/${id}/confirm-return`),
     resetPickupCode: (id) => api.post(`/claims/${id}/reset-pickup-code`, {}),
     notDelivered: (id) => api.post(`/claims/${id}/not-delivered`, {}),
+    rerouteOptions: (id, at) => api.get(`/claims/${id}/reroute-options`, { params: at ? { lat: at.lat, lng: at.lng } : {} }),
+    returnItems: (id, code) => api.post(`/claims/${id}/return`, { code }),
     track: (id) => api.get(`/claims/${id}/track`),
 };
 

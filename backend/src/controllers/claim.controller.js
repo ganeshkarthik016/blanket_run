@@ -62,6 +62,22 @@ const confirmReturn = asyncHandler(async (req, res) => {
     return res.status(200).json(new apiResponse(200, claim?.view ? claim.view("provider") : claim, "Return confirmed"));
 });
 
+const rerouteOptions = asyncHandler(async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && Boolean(req.query.lat) && Boolean(req.query.lng);
+    const from = valid ? { lat, lng } : null;
+    const options = await stock.rerouteOptions(req.user.userId, req.params.claimId, from);
+
+    return res.status(200).json(new apiResponse(200, options, "Reroute options fetched"));
+});
+
+const returnWithCode = asyncHandler(async (req, res) => {
+    const claim = await stock.returnWithCode(req.user.userId, req.params.claimId, req.body.code);
+
+    return res.status(200).json(new apiResponse(200, forVolunteer(claim), "Returned"));
+});
+
 const resetPickupCode = asyncHandler(async (req, res) => {
     const result = await stock.resetPickupCode(req.user.userId, req.params.claimId);
 
@@ -90,5 +106,7 @@ export {
     confirmReturn,
     resetPickupCode,
     reportNotDelivered,
+    rerouteOptions,
+    returnWithCode,
     trackClaim,
 };

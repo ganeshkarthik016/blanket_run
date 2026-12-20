@@ -18,7 +18,7 @@ function stub(path, names) {
     }
     mock.module(path, { namedExports });
 }
-stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed resetHandoff resetPickupCode reportNotDelivered");
+stub("../src/services/stock.service.js", "claim cancelClaim pickup deliver resolveChange confirmReturn addStock adjustStock createNeed changeNeed resetHandoff resetPickupCode reportNotDelivered rerouteOptions returnWithCode");
 stub("../src/services/location.service.js", "saveLocation trackTrip");
 stub("../src/services/board.service.js", "buildBoard checkIntegrity");
 
@@ -65,6 +65,9 @@ for (const [method, path, role, body, expected, status] of [
     ["POST", "/claims/c/cancel", v, {}, ["cancelClaim", "u", "c"]],
     ["POST", "/claims/c/pickup", v, { counted: 4, code: "0042" }, ["pickup", "u", "c", 4, "0042"]],
     ["POST", "/claims/c/reset-pickup-code", p, {}, ["resetPickupCode", "u", "c"]],
+    ["GET", "/claims/c/reroute-options?lat=12.9&lng=77.5", v, undefined, ["rerouteOptions", "u", "c", { lat: 12.9, lng: 77.5 }]],
+    ["GET", "/claims/c/reroute-options", v, undefined, ["rerouteOptions", "u", "c", null]],
+    ["POST", "/claims/c/return", v, { code: "0042" }, ["returnWithCode", "u", "c", "0042"]],
     ["POST", "/claims/c/not-delivered", s, {}, ["reportNotDelivered", "u", "shelter", "c"]],
     ["POST", "/claims/c/not-delivered", p, {}, ["reportNotDelivered", "u", "provider", "c"]],
     ["POST", "/claims/c/deliver", v, { code: "0123" }, ["deliver", "u", "c", "0123"]],
@@ -131,6 +134,9 @@ test("Auth and validation failures stop before services", async () => {
     await request("POST", "/claims/c/reset-pickup-code", v, {}, 403);
     await request("POST", "/claims/c/reset-pickup-code", s, {}, 403);
     await request("POST", "/claims/c/not-delivered", v, {}, 403);
+    await request("GET", "/claims/c/reroute-options", s, undefined, 403);
+    await request("POST", "/claims/c/return", p, { code: "0042" }, 403);
+    await request("POST", "/claims/c/return", v, { code: "42" }, 400);
     await request("POST", "/claims/c/pickup", v, { counted: 1, code: "12" }, 400);
     await request("POST", "/claims", v, { ...claim, qty: 0 }, 400);
     await request("POST", "/claims", v, { ...claim, volunteerId: "other" }, 400);

@@ -479,3 +479,41 @@ test("A late delivery still counts until someone reports it, and a report racing
     assert.equal((await User.findById("v")).activeClaims, active);
     await integrityOk(late.bundleId, late.need.needId, race.bundleId, race.need.needId);
 });
+
+test("When a shelter needs fewer mid-route, the volunteer sees the nearest other requests, and a return ends with the collection point's code", async () => {
+    const stock = { itemType: "jacket", category: "kids", qty: 4 };
+    const { bundleId } = await api(p, "POST", "/bundles", stock, 201);
+    const { needId, handoffCode } = await api(s, "POST", "/needs", { ...stock, urgency: "HIGH" }, 201);
+    await User.create({ userId: "s3", role: "shelter", name: "near", email: "s3@example.test", lat: 12.975, lng: 77.595 });
+    const other = await api("s3:shelter", "POST", "/needs", { ...stock, qty: 6, urgency: "URGENT" }, 201);
+    const { claimId } = await api(v, "POST", "/claims", { bundleId, needId, qty: 4 }, 201);
+    const trip = "/claims/" + claimId;
+    await api(v, "POST", trip + "/pickup", { counted: 4, code: await codeFor(claimId) });
+    const before = (await api(p, "GET", "/bundles/mine")).find(b => b.bundleId === bundleId).available;
+
+    await api(s, "PATCH", "/needs/" + needId, { qty: 1 });
+    const options = await api(v, "GET", trip + "/reroute-options?lat=12.97&lng=77.59");
+    assert.ok(options.some(o => o.needId === other.needId && o.qtyOpen >= 3 && typeof o.km === "number"));
+    assert.ok(options.every(o => o.needId !== needId));
+    await api(s, "GET", trip + "/reroute-options", undefined, 403);
+
+    const { child } = await api(v, "POST", trip + "/resolve", { choice: "return" });
+    assert.equal(child.status, "RETURNING");
+    assert.equal(child.pickupCode, undefined);
+    const back = "/claims/" + child.claimId;
+    const atProvider = (await api(p, "GET", "/bundles/" + bundleId + "/claims")).find(c => c.claimId === child.claimId);
+    assert.match(atProvider.pickupCode, /^\d{4}$/);
+    assert.ok((await api(v, "GET", "/claims/mine")).every(c => c.pickupCode === undefined));
+
+    const wrong = atProvider.pickupCode === "0000" ? "0001" : "0000";
+    assert.equal((await api(v, "POST", back + "/return", { code: wrong }, 409)).code, "WRONG_CODE");
+    const returned = await api(v, "POST", back + "/return", { code: atProvider.pickupCode });
+    assert.equal(returned.status, "RETURNED");
+    assert.equal((await api(v, "POST", back + "/return", { code: atProvider.pickupCode }, 409)).code, "CLAIM_NOT_ACTIVE");
+    const bundle = (await api(p, "GET", "/bundles/mine")).find(b => b.bundleId === bundleId);
+    assert.equal(bundle.available, before + 3);
+    assert.equal(bundle.inTransit, 1);
+
+    assert.equal((await api(v, "POST", trip + "/deliver", { code: handoffCode })).status, "DELIVERED");
+    await integrityOk(bundleId, needId, other.needId);
+});

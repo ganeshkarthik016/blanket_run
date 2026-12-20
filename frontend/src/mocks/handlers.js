@@ -39,7 +39,7 @@ const claimView = (claim, role) => {
     const { pickupCode, pickupAttempts = 0, ...rest } = claim;
     const overdue = ["PICKED_UP", "RETURNING"].includes(claim.status) && !!claim.deliverBy && claim.deliverBy <= Date.now();
     const shown = { ...rest, overdue };
-    if (role === "provider" && claim.status === "CLAIMED" && pickupCode) {
+    if (role === "provider" && ["CLAIMED", "RETURNING"].includes(claim.status) && pickupCode) {
         shown.pickupLocked = pickupAttempts >= 5;
         if (!shown.pickupLocked) shown.pickupCode = pickupCode;
     }
@@ -513,13 +513,54 @@ const routes = [
                 target.qtyCommitted += surplus;
                 syncNeed(target);
             } else {
-                child.status = "RETURNING";
+                Object.assign(child, { status: "RETURNING", pickupCode: String(1000 + Math.floor(Math.random() * 9000)), pickupAttempts: 0 });
             }
             oldNeed.qtyCommitted -= surplus;
             syncNeed(oldNeed);
             db.claims.push(child);
             Object.assign(claim, { qty: claim.qty - surplus, pendingChange: null, updatedAt: nowIso() });
-            return { claim, child };
+            return { claim: claimView(claim, "volunteer"), child: claimView(child, "volunteer") };
+        },
+    ],
+    [
+        "GET",
+        "/claims/:id/reroute-options",
+        ({ me, params }) => {
+            const claim = find(db.claims, "claimId", params.id);
+            mine(claim, me);
+            const oldNeed = find(db.needs, "needId", claim.needId);
+            const here = find(db.users, "userId", oldNeed.shelterId);
+            const surplus = claim.pendingChange?.surplus || 0;
+            return db.needs
+                .filter((n) => n.needId !== oldNeed.needId && n.status === "OPEN" && n.itemType === oldNeed.itemType && n.category === oldNeed.category && n.qtyOpen >= surplus)
+                .map((n) => {
+                    const shelter = find(db.users, "userId", n.shelterId);
+                    return { needId: n.needId, shelterId: n.shelterId, qtyOpen: n.qtyOpen, urgency: n.urgency, km: Math.round(km(here, shelter) * 10) / 10 };
+                })
+                .sort((a, b) => a.km - b.km)
+                .slice(0, 3);
+        },
+    ],
+    [
+        "POST",
+        "/claims/:id/return",
+        ({ me, params, body }) => {
+            const claim = find(db.claims, "claimId", params.id);
+            mine(claim, me);
+            needsStatus(claim, "RETURNING");
+            if (claim.pickupAttempts >= 5) throw new MockError(409, "Ask the collection point for a new code", "PICKUP_CODE_LOCKED");
+            if (body.code !== claim.pickupCode) {
+                claim.pickupAttempts += 1;
+                throw new MockError(409, "Wrong code", "WRONG_CODE", [{ attemptsLeft: 5 - claim.pickupAttempts }]);
+            }
+            move(find(db.bundles, "bundleId", claim.bundleId), "inTransit", "available", claim.qty, {
+                claimId: claim.claimId,
+                actorId: me.userId,
+                reason: "return",
+            });
+            find(db.users, "userId", claim.volunteerId).activeClaims -= 1;
+            Object.assign(claim, { status: "RETURNED", updatedAt: nowIso() });
+            return claimView(claim, "volunteer");
         },
     ],
     [
@@ -543,7 +584,7 @@ const routes = [
         ({ me, params }) => {
             const claim = find(db.claims, "claimId", params.id);
             if (claim.providerId !== me.userId) throw new MockError(403, "Not your claim", "FORBIDDEN");
-            needsStatus(claim, "CLAIMED");
+            if (claim.status !== "RETURNING") needsStatus(claim, "CLAIMED");
             if (claim.pickupAttempts < 5) throw new MockError(409, "Refresh the trip before resetting its code", "PICKUP_CODE_CHANGED");
             claim.pickupCode = String((Number(claim.pickupCode) + 1) % 10000).padStart(4, "0");
             claim.pickupAttempts = 0;

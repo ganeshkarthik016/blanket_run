@@ -42,13 +42,13 @@ The React app for **Blanket Run**, built with Vite. It gives collection points, 
 ## ✨ Implemented Features
 
 **Volunteers**
-Board of nearby pickups with a map, distance filter for both legs, claim with a quantity picker, a hold countdown, pickup code entry, Google Maps navigation from your current position through the collection point to the shelter, handoff code entry, a "Delivered" thank-you card, reroute or return prompts when a shelter needs fewer, an overdue warning, a home area for alerts, and a history of past trips.
+Board of nearby pickups with a map, distance filter for both legs, claim with a quantity picker, a hold countdown, pickup code entry, Google Maps navigation from your current position through the collection point to the shelter, handoff code entry, a "Delivered" thank-you card, a choice of the 3 nearest shelters or a return when a shelter needs fewer, return code entry, an overdue warning, a home area for alerts, and a history of past trips.
 
 **Shelters**
 Post and change needs, a handoff code per request with "Generate a new code" after 5 wrong tries, incoming trips with a live volunteer dot, and "Report not delivered" on overdue trips.
 
 **Collection points**
-Log donations, a stock bar per donation (on the shelf, claimed, on the road, delivered, written off), the pickup code for each waiting trip, return confirmation, write-offs with a reason, full stock history, the integrity check result, and "Report not delivered" / "Report not returned" on overdue trips.
+Log donations, a stock bar per donation (on the shelf, claimed, on the road, delivered, written off), the pickup code for each waiting trip and the return code for items coming back, write-offs with a reason, full stock history, the integrity check result, and "Report not delivered" / "Report not returned" on overdue trips.
 
 **Everyone**
 Sign up and sign in with email codes, a first-time tour, a notification bell with live updates, an English / हिंदी switch remembered in a cookie, a public Impact page, a Race test page in demo mode, and an installable app with its own icon.

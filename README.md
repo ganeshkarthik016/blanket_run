@@ -111,7 +111,7 @@ Blanket Run treats each donation like a delivery order. Every item is counted fr
 | Two volunteers claim the last blankets                   | One wins, the other is told exactly how many are left                                                      |
 | A volunteer claims and never shows up                    | The hold expires and the stock goes back on the board                                                      |
 | Fewer on the shelf than expected                         | The volunteer enters the real count; the difference is written off and the shelter gets the room back      |
-| The shelter needs fewer while a volunteer is on the road | The volunteer is asked to drop part of it and take the rest to the nearest other shelter, or bring it back |
+| The shelter needs fewer while a volunteer is on the road | The volunteer drops part of it and picks one of the 3 nearest shelters that still need the rest, or brings it back and enters the collection point's return code, which puts it straight back on the board |
 | Wrong code typed 5 times                                 | The code locks; only its owner can make a new one                                                          |
 | A volunteer picks up and never arrives                   | After the deadline the shelter or collection point reports it: items written off, request reopens          |
 

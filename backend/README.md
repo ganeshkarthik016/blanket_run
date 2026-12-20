@@ -40,7 +40,7 @@ The serverless API for **Blanket Run**. One Express app runs on AWS Lambda behin
 ## ✨ Implemented Features
 
 **Stock and trips**
-Add stock, post needs, claim, cancel, hold expiry, pickup with count and pickup code, delivery with the shelter's handoff code, reroute or return when a shelter needs fewer, return confirmation, write-offs, and reporting overdue trips as not delivered. Every one is a single `TransactWriteItems` with a `StockMovements` ledger row.
+Add stock, post needs, claim, cancel, hold expiry, pickup with count and pickup code, delivery with the shelter's handoff code, reroute to one of the 3 nearest open requests or return when a shelter needs fewer, returns finished with the collection point's code, write-offs, and reporting overdue trips as not delivered. Every one is a single `TransactWriteItems` with a `StockMovements` ledger row.
 
 **Codes**
 A 4-digit pickup code per trip (seen only by its collection point) and a handoff code per request (seen only by its shelter). Wrong codes count tries with a conditional write; the 5th locks the code until its owner replaces it.
